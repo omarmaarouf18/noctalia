@@ -164,6 +164,10 @@ private:
   void syncTabVisibility();
   bool isTabFeatureAvailable(TabId tab) const;
   bool isTabVisible(TabId tab) const;
+  // Visibility from config/features only, ignoring the per-open tab scope.
+  bool isTabConfigVisible(TabId tab) const;
+  // Applies a comma-separated open context ("media,calendar") as a tab scope.
+  void applyTabScope(std::string_view context);
   bool isTabShown(TabId tab) const;
   static std::string_view tabKey(TabId tab);
   TabId firstVisibleTab() const;
@@ -194,6 +198,9 @@ private:
   std::array<Flex*, kTabCount> m_tabHeaderActions{};
   TabId m_activeTab = TabId::Home;
   bool m_activeTabForced = false;
+  // Tabs allowed for the current open, from a comma-separated context such as
+  // `panel-toggle control-center media,calendar,notifications`. Empty = no scope.
+  std::vector<TabId> m_tabScope;
   ConfigService* m_config = nullptr;
   MprisService* m_mpris = nullptr;
   NotificationManager* m_notificationManager = nullptr;
