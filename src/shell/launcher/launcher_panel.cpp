@@ -50,6 +50,7 @@ namespace {
   constexpr std::size_t kGlobalOptInMinChars = 2;
   constexpr float kIconSizeDefault = 40.0F;
   constexpr float kIconSizeCompact = 28.0F;
+  constexpr float kIconSizeLargeGrid = 60.0F;
   constexpr std::size_t kAppGridColumns = 5;
   constexpr float kLauncherHeight = 620.0F;
   constexpr std::int32_t kCompactNavigationWidth = 680;
@@ -196,12 +197,18 @@ namespace {
     bool showIcons = true;
     bool showAppOriginIndicator = true;
     bool compact = false;
+    bool largeGridIcons = false;
     std::optional<ColorSpec> appIconColorizeTint;
     std::optional<ColorSpec> listItemBackground;
   };
 
   float launcherIconSize(const LauncherListStyle& style) {
     return (style.compact ? kIconSizeCompact : kIconSizeDefault) * style.scale;
+  }
+
+  // Icons in the app grid; lists keep launcherIconSize().
+  float launcherGridIconSize(const LauncherListStyle& style) {
+    return style.largeGridIcons && !style.compact ? kIconSizeLargeGrid * style.scale : launcherIconSize(style);
   }
 
   float stableLabelHeight(const TextMetrics& metrics) { return std::round(metrics.bottom - metrics.top); }
@@ -249,7 +256,7 @@ namespace {
   float launcherAppGridCellHeight(Renderer& renderer, const LauncherListStyle& style, float wrapWidth) {
     const float paddingY = Style::spaceSm * style.scale;
     const float gap = Style::spaceXs * style.scale;
-    const float iconSize = launcherIconSize(style);
+    const float iconSize = launcherGridIconSize(style);
     const float labelHeight = launcherAppGridLabelHeight(renderer, style, wrapWidth);
     return std::ceil(paddingY * 2.0F + iconSize + gap + labelHeight);
   }
@@ -257,7 +264,7 @@ namespace {
   float launcherAppGridCellHeightEstimate(const LauncherListStyle& style) {
     const float paddingY = Style::spaceSm * style.scale;
     const float gap = Style::spaceXs * style.scale;
-    const float iconSize = launcherIconSize(style);
+    const float iconSize = launcherGridIconSize(style);
     const float labelHeight = Style::fontSizeCaption * style.scale * 2.4F;
     return std::ceil(paddingY * 2.0F + iconSize + gap + labelHeight);
   }
@@ -269,6 +276,7 @@ namespace {
       style.showIcons = launcher.showIcons;
       style.showAppOriginIndicator = launcher.showAppOriginIndicator;
       style.compact = launcher.compact;
+      style.largeGridIcons = launcher.largeIcons;
       style.appIconColorizeTint = effectiveShellAppIconColorizationTint(config->config().shell, launcher.colorizeIcons);
       if (config->config().shell.panel.listItemBackground) {
         style.listItemBackground = colorSpecFromRole(ColorRole::SurfaceContainer, cardOpacity);
@@ -598,8 +606,8 @@ namespace {
           ui::box({
               .out = &m_badgeHost,
               .fill = clearColorSpec(),
-              .width = launcherIconSize(m_style),
-              .height = launcherIconSize(m_style),
+              .width = launcherGridIconSize(m_style),
+              .height = launcherGridIconSize(m_style),
               .visible = false,
               .participatesInLayout = false,
           })
@@ -622,7 +630,7 @@ namespace {
       m_col->addChild(
           ui::glyph({
               .out = &m_glyph,
-              .glyphSize = launcherIconSize(m_style),
+              .glyphSize = launcherGridIconSize(m_style),
               .color = colorSpecFromRole(ColorRole::OnSurface),
               .visible = false,
           })
@@ -662,7 +670,7 @@ namespace {
       m_hovered = hovered;
       m_iconPath = result.iconPath;
       m_fallbackGlyph = result.glyphName.empty() ? "app-window" : result.glyphName;
-      const float iconSize = launcherIconSize(m_style);
+      const float iconSize = launcherGridIconSize(m_style);
       m_iconTargetSize = static_cast<int>(std::round(iconSize));
       m_badgeVisible = !result.badge.empty();
 
@@ -740,7 +748,7 @@ namespace {
 
       const bool ready = m_image->setSourceFile(renderer, m_iconPath, {.targetSize = m_iconTargetSize, .mipmap = true});
 
-      const float iconSize = launcherIconSize(m_style);
+      const float iconSize = launcherGridIconSize(m_style);
       m_image->setSize(iconSize, iconSize);
       m_image->setVisible(ready);
       m_glyph->setGlyph(m_fallbackGlyph);
@@ -1531,10 +1539,14 @@ bool LauncherPanel::usesBrowserLayout() const {
 float LauncherPanel::preferredWidth() const {
   const float browserWidth = m_config != nullptr ? static_cast<float>(m_config->config().shell.launcher.width)
                                                  : static_cast<float>(ShellConfig::LauncherConfig::kDefaultWidth);
-  return scaled(usesBrowserLayout() ? browserWidth : 560.0F);
+  const bool roomy = m_config != nullptr && m_config->config().shell.launcher.largeIcons;
+  return scaled(usesBrowserLayout() || roomy ? browserWidth : 560.0F);
 }
 
-float LauncherPanel::preferredHeight() const { return scaled(usesBrowserLayout() ? kLauncherHeight : 500.0F); }
+float LauncherPanel::preferredHeight() const {
+  const bool roomy = m_config != nullptr && m_config->config().shell.launcher.largeIcons;
+  return scaled(usesBrowserLayout() || roomy ? kLauncherHeight : 500.0F);
+}
 
 PanelPlacement LauncherPanel::panelPlacement() const noexcept {
   return m_config != nullptr ? m_config->config().shell.panel.launcherPlacement : PanelPlacement::Floating;
@@ -2833,7 +2845,7 @@ void LauncherPanel::onInputChanged(const std::string& text) {
   }
 
   const int iconTargetSize = static_cast<int>(
-      std::round(launcherIconSize(launcherListStyleFrom(m_config, contentScale(), panelCardOpacity())))
+      std::round(launcherGridIconSize(launcherListStyleFrom(m_config, contentScale(), panelCardOpacity())))
   );
   for (auto& result : m_allResults) {
     if (result.iconPath.empty() && !result.iconName.empty()) {

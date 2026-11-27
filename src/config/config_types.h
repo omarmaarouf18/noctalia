@@ -1229,6 +1229,8 @@ struct ShellConfig {
     // Arrange the grid by hand: drag apps and folders anywhere. `order` keeps the arrangement
     // (desktop entry ids, "folder:<name>" for folders); usage never reorders it.
     bool arrangeFreely = false;
+    // Roomier grid like GNOME: bigger icons, and the simple layout uses `width` and a taller panel.
+    bool largeIcons = false;
     std::vector<std::string> order;
     bool showAppActions = false;
     bool trackUsage = true;

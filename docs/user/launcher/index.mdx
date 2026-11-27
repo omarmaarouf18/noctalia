@@ -203,6 +203,7 @@ hide_dock_pinned = false
 double_click_to_open = false
 folders = []
 arrange_freely = false
+large_icons = false
 order = []
 colorize_icons = false
 show_app_actions = false
@@ -236,6 +237,7 @@ provider_prefix = "/"
 | `double_click_to_open`      | `false`    | Launch with a double click; a single click only selects. Enter still launches. Folders always open on one click. |
 | `folders`                   | `[]`       | App folders shown in the grid while browsing, one string per folder: `"Games: steam, heroic"` (desktop entry ids, the file name without `.desktop`). Right-click an app to move it into a folder, start a new one, or take it out; an emptied folder disappears. Escape leaves an open folder. Searching ignores folders. |
 | `arrange_freely`            | `false`    | Arrange the grid by hand: drag any app or folder to a new place while browsing. Usage never reorders it; new apps go after your arrangement, A to Z. Inside a folder, dragging reorders that folder. |
+| `large_icons`               | `false`    | A roomier app grid: 60 px icons, and the simple layout uses `width` and the taller panel too. Lists keep their size. |
 | `order`                     | `[]`       | The saved arrangement (desktop entry ids, `folder:<name>` for folders). Written by dragging. |
 | `colorize_icons`            | `false`    | Tint application and window result icons with `[shell].app_icon_color`. Wallpaper thumbnails and other provider images keep their colors.                                                                                          |
 
