@@ -82,6 +82,8 @@ namespace noctalia::bar {
 
     // nullptr when the gesture is unbound.
     const WidgetAction* find(Gesture gesture) const noexcept;
+    // True when the gesture was set to "none": deliberately unbound, so no fallback applies.
+    bool explicitlyUnbound(Gesture gesture) const noexcept;
     bool empty() const noexcept;
     GestureMask boundGestures() const noexcept;
 
