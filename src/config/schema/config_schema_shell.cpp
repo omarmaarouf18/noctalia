@@ -174,6 +174,8 @@ namespace noctalia::config::schema {
           field(&ShellConfig::LauncherConfig::compact, "compact"),
           field(&ShellConfig::LauncherConfig::appGrid, "app_grid"),
           field(&ShellConfig::LauncherConfig::hideDockPinned, "hide_dock_pinned"),
+          field(&ShellConfig::LauncherConfig::hideSystemTools, "hide_system_tools"),
+          field(&ShellConfig::LauncherConfig::hidden, "hidden"),
           field(&ShellConfig::LauncherConfig::folders, "folders"),
           field(&ShellConfig::LauncherConfig::doubleClickToOpen, "double_click_to_open"),
           field(&ShellConfig::LauncherConfig::arrangeFreely, "arrange_freely"),

@@ -139,6 +139,7 @@ private:
   void hideDockPinnedApplications(std::string_view query);
   // Folders: browsing shows folder tiles instead of their apps; an open folder shows only its apps.
   void applyFolders(std::string_view query);
+  void hideSystemTools(std::string_view query);
   void activateFromPointer(std::size_t index);
   bool arrangingFreely() const;
   void applyArrangedOrder();

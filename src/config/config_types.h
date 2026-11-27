@@ -1222,6 +1222,11 @@ struct ShellConfig {
     bool appGrid = false;
     // Hide applications already pinned to the dock while browsing (empty query).
     bool hideDockPinned = false;
+    // Keep settings tools (printers, network editors, mixers, theme tools...) and terminal-only
+    // programs out of the grid. They still come up when you search for them.
+    bool hideSystemTools = true;
+    // Apps hidden from the grid by hand (desktop entry ids); search still finds them.
+    std::vector<std::string> hidden;
     // App folders in the grid, one entry per folder: "Name: app-id, app-id" (desktop entry ids).
     std::vector<std::string> folders;
     // Mouse needs a double click to launch; a single click only selects. Enter still launches.
