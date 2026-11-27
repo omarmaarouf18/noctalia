@@ -863,7 +863,10 @@
       "pin": "Pin to Launcher",
       "pin-to-dock": "Pin to Dock",
       "unpin": "Unpin from Launcher",
-      "unpin-from-dock": "Unpin from Dock"
+      "unpin-from-dock": "Unpin from Dock",
+        "move-to-folder": "Move to {folder}",
+        "new-folder": "New Folder",
+        "remove-from-folder": "Remove from Folder"
     },
     "empty": {
       "loading": "Loading results...",

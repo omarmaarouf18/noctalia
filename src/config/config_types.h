@@ -1222,6 +1222,10 @@ struct ShellConfig {
     bool appGrid = false;
     // Hide applications already pinned to the dock while browsing (empty query).
     bool hideDockPinned = false;
+    // App folders in the grid, one entry per folder: "Name: a.desktop, b.desktop".
+    std::vector<std::string> folders;
+    // Mouse needs a double click to launch; a single click only selects. Enter still launches.
+    bool doubleClickToOpen = false;
     bool showAppActions = false;
     bool trackUsage = true;
     bool sortByUsage = true;

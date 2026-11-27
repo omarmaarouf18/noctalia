@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <vector>
@@ -136,6 +137,13 @@ private:
   void updateLauncherGridMetrics(Renderer& renderer);
   void updatePinnedApplicationState();
   void hideDockPinnedApplications(std::string_view query);
+  // Folders: browsing shows folder tiles instead of their apps; an open folder shows only its apps.
+  void applyFolders(std::string_view query);
+  void activateFromPointer(std::size_t index);
+  bool dismissTransientUi() override;
+  std::string m_openFolder;
+  std::optional<std::size_t> m_lastClickIndex;
+  std::chrono::steady_clock::time_point m_lastClickTime;
   void applyPinnedApplicationOrder();
   void reorderPinnedApplication(std::string_view sourcePath, std::string_view targetPath);
   void syncLauncherAvatar(Renderer& renderer);

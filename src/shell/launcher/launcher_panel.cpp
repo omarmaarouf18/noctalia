@@ -54,6 +54,60 @@ namespace {
   constexpr std::int32_t kCompactNavigationWidth = 680;
   constexpr float kLauncherAvatarSize = 44.0F;
   constexpr std::string_view kApplicationsProviderId = "Applications";
+  constexpr std::string_view kFolderProviderId = "launcher-folder";
+  constexpr auto kDoubleClickWindow = std::chrono::milliseconds{450};
+
+  struct LauncherFolder {
+    std::string name;
+    std::vector<std::string> apps; // desktop entry ids
+  };
+
+  // shell.launcher.folders entries look like "Games: steam.desktop, heroic.desktop".
+  std::vector<LauncherFolder> parseLauncherFolders(const std::vector<std::string>& raw) {
+    std::vector<LauncherFolder> out;
+    for (const auto& line : raw) {
+      const auto colon = line.find(':');
+      LauncherFolder folder;
+      folder.name = StringUtils::trim(std::string_view(line).substr(0, colon));
+      if (folder.name.empty()) {
+        continue;
+      }
+      if (colon != std::string::npos) {
+        for (const auto part : StringUtils::split(std::string_view(line).substr(colon + 1), ',')) {
+          std::string id = StringUtils::trim(part);
+          if (!id.empty() && !std::ranges::contains(folder.apps, id)) {
+            folder.apps.push_back(std::move(id));
+          }
+        }
+      }
+      if (std::ranges::none_of(out, [&](const LauncherFolder& f) { return f.name == folder.name; })) {
+        out.push_back(std::move(folder));
+      }
+    }
+    return out;
+  }
+
+  std::vector<std::string> formatLauncherFolders(const std::vector<LauncherFolder>& folders) {
+    std::vector<std::string> out;
+    for (const auto& folder : folders) {
+      std::string line = folder.name + ":";
+      for (std::size_t i = 0; i < folder.apps.size(); ++i) {
+        line += (i == 0 ? " " : ", ") + folder.apps[i];
+      }
+      out.push_back(std::move(line));
+    }
+    return out;
+  }
+
+  std::vector<std::string> launcherFolderPaths(const LauncherFolder& folder) {
+    std::vector<std::string> paths;
+    for (const DesktopEntry& entry : shell::dock::pinned_apps::resolveEntries(folder.apps)) {
+      if (!entry.path.empty()) {
+        paths.push_back(entry.path);
+      }
+    }
+    return paths;
+  }
   constexpr std::string_view kEmojiProviderId = "Emoji";
   constexpr std::string_view kSessionProviderId = "Session";
   constexpr double kUsageScorePerCount = 0.1;
@@ -1716,7 +1770,8 @@ void LauncherPanel::create() {
   m_gridAdapter = std::make_unique<LauncherAppGridAdapter>(initialStyle);
   m_listAdapter->setResults(&m_results);
   m_gridAdapter->setResults(&m_results);
-  const auto onActivate = [this](std::size_t index) { activateAt(index); };
+  // Pointer activations only; Enter goes through activateSelected() and always launches.
+  const auto onActivate = [this](std::size_t index) { activateFromPointer(index); };
   const auto onSecondaryActivate = [this](std::size_t index, float ax, float ay) {
     (void)openAppActionsMenu(index, ax, ay);
   };
@@ -2393,6 +2448,8 @@ void LauncherPanel::onOpen(std::string_view context) {
 }
 
 void LauncherPanel::onClose() {
+  m_openFolder.clear();
+  m_lastClickIndex.reset();
   if (m_actionsMenu != nullptr && m_actionsMenu->isOpen()) {
     m_actionsMenu->close();
   }
@@ -2714,6 +2771,7 @@ void LauncherPanel::onInputChanged(const std::string& text) {
   }
 
   hideDockPinnedApplications(text);
+  applyFolders(text);
 
   if (m_browserMode) {
     std::vector<LauncherCategory> providerCategories;
@@ -2822,6 +2880,87 @@ void LauncherPanel::hideDockPinnedApplications(std::string_view query) {
   std::erase_if(m_allResults, [&dockPaths](const LauncherResult& result) {
     return result.providerId == kApplicationsProviderId && std::ranges::contains(dockPaths, result.desktopEntryPath);
   });
+}
+
+void LauncherPanel::applyFolders(std::string_view query) {
+  if (m_config == nullptr || !query.empty()) {
+    return; // searching always covers every app, folders or not
+  }
+  const auto folders = parseLauncherFolders(m_config->config().shell.launcher.folders);
+  const auto isApp = [](const LauncherResult& r) { return r.providerId == kApplicationsProviderId; };
+
+  if (!m_openFolder.empty()) {
+    const auto it = std::ranges::find(folders, m_openFolder, &LauncherFolder::name);
+    if (it == folders.end()) {
+      m_openFolder.clear();
+    } else {
+      const auto paths = launcherFolderPaths(*it);
+      std::erase_if(m_allResults, [&](const LauncherResult& r) {
+        return !isApp(r) || !std::ranges::contains(paths, r.desktopEntryPath);
+      });
+      // Keep the folder's own order.
+      std::ranges::stable_sort(m_allResults, {}, [&](const LauncherResult& r) {
+        return std::ranges::distance(paths.begin(), std::ranges::find(paths, r.desktopEntryPath));
+      });
+      return;
+    }
+  }
+  if (folders.empty()) {
+    return;
+  }
+
+  std::vector<std::string> grouped;
+  for (const auto& folder : folders) {
+    for (auto& path : launcherFolderPaths(folder)) {
+      grouped.push_back(std::move(path));
+    }
+  }
+  std::erase_if(m_allResults, [&](const LauncherResult& r) {
+    return isApp(r) && std::ranges::contains(grouped, r.desktopEntryPath);
+  });
+
+  std::vector<LauncherResult> tiles;
+  for (const auto& folder : folders) {
+    LauncherResult tile;
+    tile.id = folder.name;
+    tile.providerId = std::string(kFolderProviderId);
+    tile.title = folder.name;
+    tile.iconName = "folder";
+    tile.appIcon = true;
+    tiles.push_back(std::move(tile));
+  }
+  m_allResults.insert(m_allResults.begin(), std::make_move_iterator(tiles.begin()), std::make_move_iterator(tiles.end()));
+}
+
+bool LauncherPanel::dismissTransientUi() {
+  // Escape (or a click on empty space) inside a folder goes back to all apps.
+  if (m_openFolder.empty()) {
+    return false;
+  }
+  m_openFolder.clear();
+  reapplyCurrentQuery();
+  return true;
+}
+
+void LauncherPanel::activateFromPointer(std::size_t index) {
+  if (index >= m_results.size()) {
+    return;
+  }
+  const bool doubleClick = m_config != nullptr && m_config->config().shell.launcher.doubleClickToOpen;
+  // Folders open on one click: opening one can't start anything by accident.
+  if (!doubleClick || m_results[index].providerId == kFolderProviderId) {
+    activateAt(index);
+    return;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (m_lastClickIndex == index && now - m_lastClickTime <= kDoubleClickWindow) {
+    m_lastClickIndex.reset();
+    activateAt(index);
+    return;
+  }
+  m_lastClickIndex = index;
+  m_lastClickTime = now;
+  selectResult(index, false);
 }
 
 void LauncherPanel::applyPinnedApplicationOrder() {
@@ -3523,6 +3662,9 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
   constexpr std::int32_t kActionUnpin = -3;
   constexpr std::int32_t kActionPinDock = -4;
   constexpr std::int32_t kActionUnpinDock = -5;
+  constexpr std::int32_t kActionRemoveFromFolder = -6;
+  constexpr std::int32_t kActionNewFolder = -7;
+  constexpr std::int32_t kActionMoveToFolderBase = -100; // -100 - folder index
 
   std::vector<ContextMenuControlEntry> entries;
   entries.reserve(actionsCopy.size() + 3);
@@ -3580,6 +3722,43 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
     );
   }
 
+  // Folders: move this app into one, start a new one, or take it out.
+  const auto folders = m_config != nullptr ? parseLauncherFolders(m_config->config().shell.launcher.folders)
+                                           : std::vector<LauncherFolder>{};
+  const bool canEditFolders = m_config != nullptr && !match->id.empty();
+  std::optional<std::size_t> currentFolder;
+  for (std::size_t i = 0; i < folders.size(); ++i) {
+    if (std::ranges::contains(folders[i].apps, match->id)) {
+      currentFolder = i;
+    }
+  }
+  if (canEditFolders) {
+    for (std::size_t i = 0; i < folders.size() && i < 50; ++i) {
+      if (currentFolder == i) {
+        continue;
+      }
+      entries.push_back(
+          ContextMenuControlEntry{
+              .id = kActionMoveToFolderBase - static_cast<std::int32_t>(i),
+              .label = i18n::tr("launcher.context-menu.move-to-folder", "folder", folders[i].name),
+              .enabled = true,
+              .separator = false,
+              .hasSubmenu = false,
+          }
+      );
+    }
+    entries.push_back(
+        ContextMenuControlEntry{
+            .id = currentFolder.has_value() ? kActionRemoveFromFolder : kActionNewFolder,
+            .label = i18n::tr(currentFolder.has_value() ? "launcher.context-menu.remove-from-folder"
+                                                        : "launcher.context-menu.new-folder"),
+            .enabled = true,
+            .separator = false,
+            .hasSubmenu = false,
+        }
+    );
+  }
+
   const float scale = contentScale();
   constexpr float kMenuWidth = 240.0F;
   const float minMenuWidth = kMenuWidth * scale;
@@ -3598,6 +3777,38 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
   m_actionsMenu->setOnActivate([this, base, actionsCopy = std::move(actionsCopy),
                                 entryForPin = *match](const ContextMenuControlEntry& entry) {
     LauncherResult result = base;
+    if (entry.id == kActionRemoveFromFolder || entry.id == kActionNewFolder || entry.id <= kActionMoveToFolderBase) {
+      if (m_config == nullptr || entryForPin.id.empty()) {
+        return;
+      }
+      auto folders = parseLauncherFolders(m_config->config().shell.launcher.folders);
+      for (auto& folder : folders) {
+        std::erase(folder.apps, entryForPin.id);
+      }
+      if (entry.id == kActionNewFolder) {
+        // Named after the app's first category; rename it in settings.
+        std::string name = StringUtils::trim(std::string_view(entryForPin.categories).substr(0, entryForPin.categories.find(';')));
+        if (name.empty()) {
+          name = i18n::tr("launcher.context-menu.new-folder");
+        }
+        const std::string base = name;
+        for (int n = 2; std::ranges::contains(folders, name, &LauncherFolder::name); ++n) {
+          name = std::format("{} {}", base, n);
+        }
+        folders.push_back(LauncherFolder{.name = name, .apps = {entryForPin.id}});
+      } else if (entry.id <= kActionMoveToFolderBase) {
+        const auto index = static_cast<std::size_t>(kActionMoveToFolderBase - entry.id);
+        if (index < folders.size()) {
+          folders[index].apps.push_back(entryForPin.id);
+        }
+      }
+      // A folder left with nothing in it disappears.
+      std::erase_if(folders, [](const LauncherFolder& f) { return f.apps.empty(); });
+      if (m_config->setOverride({"shell", "launcher", "folders"}, formatLauncherFolders(folders))) {
+        reapplyCurrentQuery();
+      }
+      return;
+    }
     if (entry.id == kActionPinDock || entry.id == kActionUnpinDock) {
       if (m_config == nullptr || entryForPin.id.empty()) {
         return;
@@ -3704,6 +3915,15 @@ void LauncherPanel::activateSelected() {
   }
 
   const auto& result = m_results[m_selectedIndex];
+  if (result.providerId == kFolderProviderId) {
+    m_openFolder = result.id;
+    m_lastClickIndex.reset();
+    reapplyCurrentQuery();
+    if (m_grid != nullptr) {
+      m_grid->scrollView().setScrollOffset(0.0F);
+    }
+    return;
+  }
   if (result.providerId == kProviderOverviewProviderId && result.id.starts_with(kProviderOverviewResultPrefix)) {
     std::string prefix = result.id.substr(kProviderOverviewResultPrefix.size());
     if (!prefix.empty()) {
