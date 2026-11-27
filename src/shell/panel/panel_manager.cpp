@@ -29,12 +29,14 @@
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "ui/surface_shadow.h"
+#include "system/process.h"
 #include "util/string_utils.h"
 #include "util/sys_utils.h"
 #include "wayland/wayland_connection.h"
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -458,7 +460,47 @@ void PanelManager::setCloseDesktopWidgetsEditorCallback(std::function<void()> ca
   m_closeDesktopWidgetsEditor = std::move(callback);
 }
 
+bool PanelManager::launchExternalSettings(std::string_view context) {
+  if (m_config == nullptr) {
+    return false;
+  }
+  std::string command = StringUtils::trim(m_config->config().shell.settingsCommand);
+  if (command.empty()) {
+    return false;
+  }
+  // The section name ends up in a shell command line: keep only characters a section id can have.
+  std::string page;
+  for (const char c : context) {
+    if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '_' || c == '.') {
+      page.push_back(c);
+    } else if (c == ' ' || c == ',' || c == '/') {
+      break;
+    }
+  }
+  for (std::size_t pos = command.find("{page}"); pos != std::string::npos; pos = command.find("{page}", pos)) {
+    command.replace(pos, 6, page);
+    pos += page.size();
+  }
+  if (!process::runAsync(command)) {
+    kLog.warn("settings_command failed to start: {}", command);
+    return false;
+  }
+  return true;
+}
+
 void PanelManager::openSettingsWindow(std::string context) {
+  if (isOpen() && !m_closing) {
+    closePanel();
+  }
+  if (launchExternalSettings(context)) {
+    return;
+  }
+  if (m_openSettingsWindow) {
+    m_openSettingsWindow(std::move(context));
+  }
+}
+
+void PanelManager::openBuiltinSettingsWindow(std::string context) {
   if (isOpen() && !m_closing) {
     closePanel();
   }
@@ -486,6 +528,9 @@ void PanelManager::closeSettingsWindow() {
 void PanelManager::toggleSettingsWindow(std::string context) {
   if (isOpen() && !m_closing) {
     closePanel();
+  }
+  if (launchExternalSettings(context)) {
+    return;
   }
   if (m_toggleSettingsWindow) {
     m_toggleSettingsWindow(std::move(context));
@@ -3302,6 +3347,11 @@ void PanelManager::registerIpc(IpcService& ipc) {
 
   ipc.bind(noctalia::cli::msg::settingsOpen, [this](const std::string& args) -> std::string {
     openSettingsWindow(std::string(StringUtils::trimLeftView(args)));
+    return "ok\n";
+  });
+
+  ipc.bind(noctalia::cli::msg::settingsOpenBuiltin, [this](const std::string& args) -> std::string {
+    openBuiltinSettingsWindow(std::string(StringUtils::trimLeftView(args)));
     return "ok\n";
   });
 

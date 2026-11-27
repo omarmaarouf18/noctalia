@@ -1357,6 +1357,9 @@ struct ShellConfig {
   bool niriOverviewCloseOnLaunchEnabled = false;
   bool umbrielOverviewCloseOnLaunchEnabled = false;
   bool polkitAgent = false;
+  /// When set, every "open settings" request (control center, launcher, bar, `settings-open`) runs this
+  /// shell command instead of the built-in window. `{page}` is replaced with the requested section.
+  std::string settingsCommand;
   bool polkitColorizeIcons = false;
   PasswordMaskStyle passwordMaskStyle = PasswordMaskStyle::CircleFilled;
   /// Readline-style editing shortcuts in every text input (Ctrl+A moves to the start instead of selecting all).
