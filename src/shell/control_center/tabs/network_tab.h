@@ -87,6 +87,11 @@ private:
 
   Flex* m_rootLayout = nullptr;
   Flex* m_currentCard = nullptr;
+  // Ethernet card: shown when a saved wired profile exists, so the cable can be
+  // used or dropped from here even while Wi-Fi is the current connection.
+  Flex* m_ethernetCard = nullptr;
+  Label* m_ethernetDetail = nullptr;
+  Button* m_ethernetButton = nullptr;
   Label* m_currentTitle = nullptr;
   Label* m_currentDetail = nullptr;
   Flex* m_passwordCard = nullptr;
