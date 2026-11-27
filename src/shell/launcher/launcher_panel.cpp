@@ -2936,6 +2936,7 @@ void LauncherPanel::onInputChanged(const std::string& text) {
   }
 
   hideDockPinnedApplications(text);
+  hideSystemTools(text);
   applyFolders(text);
 
   if (m_browserMode) {
@@ -3044,6 +3045,69 @@ void LauncherPanel::hideDockPinnedApplications(std::string_view query) {
   // Browsing only: a search still surfaces dock apps so they stay launchable by name.
   std::erase_if(m_allResults, [&dockPaths](const LauncherResult& result) {
     return result.providerId == kApplicationsProviderId && std::ranges::contains(dockPaths, result.desktopEntryPath);
+  });
+}
+
+namespace {
+  // Settings tools the desktop already covers in its own settings app, plus programs that only
+  // run inside a terminal. Our own settings app always stays.
+  bool isSystemTool(const DesktopEntry& entry) {
+    if (entry.idLower.find("hyprsettings") != std::string::npos) {
+      return false;
+    }
+    if (entry.terminal && entry.categoriesLower.find("terminalemulator") == std::string::npos) {
+      return true;
+    }
+    bool tool = false;
+    std::string_view list = entry.categoriesLower;
+    while (!list.empty() && !tool) {
+      const auto semi = list.find(';');
+      const auto token = list.substr(0, semi);
+      tool = token == "settings" || token == "hardwaresettings" || token == "desktopsettings"
+          || token == "printing" || token == "packagemanager" || token == "consoleonly"
+          || token == "x-gnome-settings-panel" || token == "x-xfce-settingsdialog";
+      list = semi == std::string_view::npos ? std::string_view{} : list.substr(semi + 1);
+    }
+    if (tool) {
+      return true;
+    }
+    // Helpers that ship a launcher entry but are noise in an app grid.
+    static constexpr std::array kNoise = {
+        std::string_view("avahi-discover"), std::string_view("bssh"), std::string_view("bvnc"),
+        std::string_view("org.freedesktop.ibus.setup"), std::string_view("lstopo"),
+        std::string_view("org.fedoraproject.problemreporting"), std::string_view("setroubleshoot"),
+        std::string_view("cmake-gui"), std::string_view("qv4l2"), std::string_view("qvidcap"),
+        std::string_view("electron"), std::string_view("jconsole"), std::string_view("jshell"),
+    };
+    return std::ranges::any_of(kNoise, [&](std::string_view id) { return entry.idLower.starts_with(id); });
+  }
+} // namespace
+
+void LauncherPanel::hideSystemTools(std::string_view query) {
+  if (m_config == nullptr || !query.empty()) {
+    return; // a search still finds everything
+  }
+  const auto& cfg = m_config->config().shell.launcher;
+  if (!cfg.hideSystemTools && cfg.hidden.empty()) {
+    return;
+  }
+  std::vector<std::string> paths;
+  for (const DesktopEntry& entry : desktopEntries()) {
+    const std::string stem = std::filesystem::path(entry.path).stem().string();
+    if ((cfg.hideSystemTools && isSystemTool(entry)) || std::ranges::contains(cfg.hidden, stem)) {
+      paths.push_back(entry.path);
+    }
+  }
+  // Something you put in a folder by hand stays there.
+  std::vector<std::string> foldered;
+  for (const auto& folder : parseLauncherFolders(cfg.folders)) {
+    for (auto& path : launcherFolderPaths(folder)) {
+      foldered.push_back(std::move(path));
+    }
+  }
+  std::erase_if(m_allResults, [&](const LauncherResult& r) {
+    return r.providerId == kApplicationsProviderId && std::ranges::contains(paths, r.desktopEntryPath)
+        && !std::ranges::contains(foldered, r.desktopEntryPath);
   });
 }
 
@@ -3983,6 +4047,8 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
   constexpr std::int32_t kActionRemoveFromFolder = -6;
   constexpr std::int32_t kActionNewFolder = -7;
   constexpr std::int32_t kActionMoveToFolderBase = -100; // -100 - folder index
+  constexpr std::int32_t kActionHideFromMenu = -8;
+  constexpr std::int32_t kActionShowInMenu = -9;
 
   std::vector<ContextMenuControlEntry> entries;
   entries.reserve(actionsCopy.size() + 3);
@@ -4076,6 +4142,19 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
         }
     );
   }
+  if (m_config != nullptr && !match->id.empty()) {
+    const bool hiddenNow = std::ranges::contains(m_config->config().shell.launcher.hidden, match->id)
+        || (m_config->config().shell.launcher.hideSystemTools && isSystemTool(*match));
+    entries.push_back(
+        ContextMenuControlEntry{
+            .id = hiddenNow ? kActionShowInMenu : kActionHideFromMenu,
+            .label = i18n::tr(hiddenNow ? "launcher.context-menu.show-in-menu" : "launcher.context-menu.hide-from-menu"),
+            .enabled = true,
+            .separator = false,
+            .hasSubmenu = false,
+        }
+    );
+  }
 
   const float scale = contentScale();
   constexpr float kMenuWidth = 240.0F;
@@ -4095,6 +4174,32 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
   m_actionsMenu->setOnActivate([this, base, actionsCopy = std::move(actionsCopy),
                                 entryForPin = *match](const ContextMenuControlEntry& entry) {
     LauncherResult result = base;
+    if (entry.id == kActionHideFromMenu || entry.id == kActionShowInMenu) {
+      if (m_config == nullptr || entryForPin.id.empty()) {
+        return;
+      }
+      auto hidden = m_config->config().shell.launcher.hidden;
+      std::erase(hidden, entryForPin.id);
+      if (entry.id == kActionHideFromMenu) {
+        hidden.push_back(entryForPin.id);
+      } else if (m_config->config().shell.launcher.hideSystemTools && isSystemTool(entryForPin)) {
+        // Shown by hand: put it in a folder of its own so the system-tools filter lets it through.
+        auto folders = parseLauncherFolders(m_config->config().shell.launcher.folders);
+        std::string name = i18n::tr("launcher.folders.system");
+        auto it = std::ranges::find(folders, name, &LauncherFolder::name);
+        if (it == folders.end()) {
+          folders.push_back(LauncherFolder{.name = name, .apps = {}});
+          it = std::prev(folders.end());
+        }
+        if (!std::ranges::contains(it->apps, entryForPin.id)) {
+          it->apps.push_back(entryForPin.id);
+        }
+        (void)m_config->setOverride({"shell", "launcher", "folders"}, formatLauncherFolders(folders));
+      }
+      (void)m_config->setOverride({"shell", "launcher", "hidden"}, std::move(hidden));
+      reapplyCurrentQuery();
+      return;
+    }
     if (entry.id == kActionRemoveFromFolder || entry.id == kActionNewFolder || entry.id <= kActionMoveToFolderBase) {
       if (m_config == nullptr || entryForPin.id.empty()) {
         return;

@@ -864,9 +864,11 @@
       "pin-to-dock": "Pin to Dock",
       "unpin": "Unpin from Launcher",
       "unpin-from-dock": "Unpin from Dock",
-        "move-to-folder": "Move to {folder}",
-        "new-folder": "New Folder",
-        "remove-from-folder": "Remove from Folder"
+      "move-to-folder": "Move to {folder}",
+      "new-folder": "New Folder",
+      "remove-from-folder": "Remove from Folder",
+      "hide-from-menu": "Hide from Menu",
+      "show-in-menu": "Show in Menu"
     },
     "empty": {
       "loading": "Loading results...",
@@ -917,7 +919,10 @@
         "title": "Windows"
       }
     },
-    "search-placeholder": "Search applications…"
+    "search-placeholder": "Search applications…",
+    "folders": {
+      "system": "System"
+    }
   },
   "location": {
     "errors": {
