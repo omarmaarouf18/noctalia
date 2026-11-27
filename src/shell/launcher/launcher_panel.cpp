@@ -35,6 +35,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <functional>
 #include <memory>
@@ -62,7 +63,7 @@ namespace {
     std::vector<std::string> apps; // desktop entry ids
   };
 
-  // shell.launcher.folders entries look like "Games: steam.desktop, heroic.desktop".
+  // shell.launcher.folders entries look like "Games: steam, heroic" (desktop entry ids).
   std::vector<LauncherFolder> parseLauncherFolders(const std::vector<std::string>& raw) {
     std::vector<LauncherFolder> out;
     for (const auto& line : raw) {
@@ -97,6 +98,15 @@ namespace {
       out.push_back(std::move(line));
     }
     return out;
+  }
+
+  // Stable name for an item in shell.launcher.order: the desktop entry id (file name without
+  // .desktop, the same id the dock and folders use), or folder:<name>.
+  std::string arrangeKey(const LauncherResult& result) {
+    if (result.providerId == kFolderProviderId) {
+      return "folder:" + result.id;
+    }
+    return std::filesystem::path(result.desktopEntryPath).stem().string();
   }
 
   std::vector<std::string> launcherFolderPaths(const LauncherFolder& folder) {
@@ -1009,6 +1019,8 @@ public:
     m_reorderEnabled = enabled;
     return true;
   }
+  // Free arrangement: every item can be dragged, not only launcher-pinned ones.
+  void setReorderAll(bool all) { m_reorderAll = all; }
   void setOnActivate(ActivateCallback callback) { m_onActivate = std::move(callback); }
   void setOnSecondaryActivate(SecondaryActivateCallback callback) { m_onSecondaryActivate = std::move(callback); }
   void setOnReorder(ReorderCallback callback) { m_onReorder = std::move(callback); }
@@ -1125,7 +1137,8 @@ public:
 
 private:
   bool isReorderable(std::size_t index) const {
-    return m_reorderEnabled && m_results != nullptr && index < m_results->size() && (*m_results)[index].pinned;
+    return m_reorderEnabled && m_results != nullptr && index < m_results->size()
+        && (m_reorderAll || (*m_results)[index].pinned);
   }
 
   LauncherListStyle m_style{};
@@ -1135,6 +1148,7 @@ private:
   SecondaryActivateCallback m_onSecondaryActivate;
   ReorderCallback m_onReorder;
   bool m_reorderEnabled = false;
+  bool m_reorderAll = false;
   std::optional<std::size_t> m_dragSourceIndex;
   std::optional<std::size_t> m_dropIndex;
   bool m_dragging = false;
@@ -1158,6 +1172,8 @@ public:
     m_reorderEnabled = enabled;
     return true;
   }
+  // Free arrangement: every item can be dragged, not only launcher-pinned ones.
+  void setReorderAll(bool all) { m_reorderAll = all; }
   void setOnActivate(ActivateCallback callback) { m_onActivate = std::move(callback); }
   void setOnSecondaryActivate(SecondaryActivateCallback callback) { m_onSecondaryActivate = std::move(callback); }
   void setOnReorder(ReorderCallback callback) { m_onReorder = std::move(callback); }
@@ -1271,7 +1287,8 @@ public:
 
 private:
   bool isReorderable(std::size_t index) const {
-    return m_reorderEnabled && m_results != nullptr && index < m_results->size() && (*m_results)[index].pinned;
+    return m_reorderEnabled && m_results != nullptr && index < m_results->size()
+        && (m_reorderAll || (*m_results)[index].pinned);
   }
 
   LauncherListStyle m_style{};
@@ -1281,6 +1298,7 @@ private:
   SecondaryActivateCallback m_onSecondaryActivate;
   ReorderCallback m_onReorder;
   bool m_reorderEnabled = false;
+  bool m_reorderAll = false;
   std::optional<std::size_t> m_dragSourceIndex;
   std::optional<std::size_t> m_dropIndex;
   bool m_dragging = false;
@@ -1785,12 +1803,20 @@ void LauncherPanel::create() {
     if (sourceIndex >= m_results.size() || targetIndex >= m_results.size()) {
       return;
     }
+    if (arrangingFreely()) {
+      reorderArranged(sourceIndex, targetIndex);
+      return;
+    }
     reorderPinnedApplication(m_results[sourceIndex].desktopEntryPath, m_results[targetIndex].desktopEntryPath);
   });
   m_gridAdapter->setOnActivate(onActivate);
   m_gridAdapter->setOnSecondaryActivate(onSecondaryActivate);
   m_gridAdapter->setOnReorder([this](std::size_t sourceIndex, std::size_t targetIndex) {
     if (sourceIndex >= m_results.size() || targetIndex >= m_results.size()) {
+      return;
+    }
+    if (arrangingFreely()) {
+      reorderArranged(sourceIndex, targetIndex);
       return;
     }
     reorderPinnedApplication(m_results[sourceIndex].desktopEntryPath, m_results[targetIndex].desktopEntryPath);
@@ -2142,7 +2168,11 @@ void LauncherPanel::syncLauncherViewLayout(Renderer* renderer) {
   if (m_launcherSections != nullptr) {
     m_launcherSections->setContentScale(scale);
   }
-  const bool reorderEnabled = m_query.empty() && m_scopedProviderId.empty() && m_activeCategoryType == Pinned;
+  const bool arranging = arrangingFreely();
+  const bool reorderEnabled =
+      m_query.empty() && m_scopedProviderId.empty() && (m_activeCategoryType == Pinned || arranging);
+  m_listAdapter->setReorderAll(arranging);
+  m_gridAdapter->setReorderAll(arranging);
   const bool listReorderEnabledChanged = m_listAdapter->setReorderEnabled(reorderEnabled);
   const bool gridReorderEnabledChanged = m_gridAdapter->setReorderEnabled(reorderEnabled);
   const bool reorderEnabledChanged = listReorderEnabledChanged || gridReorderEnabledChanged;
@@ -2932,6 +2962,76 @@ void LauncherPanel::applyFolders(std::string_view query) {
   m_allResults.insert(m_allResults.begin(), std::make_move_iterator(tiles.begin()), std::make_move_iterator(tiles.end()));
 }
 
+bool LauncherPanel::arrangingFreely() const {
+  return m_config != nullptr && m_config->config().shell.launcher.arrangeFreely && m_query.empty()
+      && m_scopedProviderId.empty() && m_activeCategoryType == All;
+}
+
+void LauncherPanel::applyArrangedOrder() {
+  if (!m_openFolder.empty()) {
+    return; // a folder keeps its own order (applyFolders)
+  }
+  const auto& order = m_config->config().shell.launcher.order;
+  const auto rank = [&order](const LauncherResult& r) {
+    const auto it = std::ranges::find(order, arrangeKey(r));
+    return it == order.end() ? order.size() : static_cast<std::size_t>(it - order.begin());
+  };
+  // Arranged items first, in your order; anything new goes after them, A to Z.
+  std::ranges::stable_sort(m_results, [&](const LauncherResult& a, const LauncherResult& b) {
+    const auto ra = rank(a);
+    const auto rb = rank(b);
+    if (ra != rb) {
+      return ra < rb;
+    }
+    return ra == order.size() && StringUtils::toLower(a.title) < StringUtils::toLower(b.title);
+  });
+}
+
+void LauncherPanel::reorderArranged(std::size_t sourceIndex, std::size_t targetIndex) {
+  if (m_config == nullptr || sourceIndex >= m_results.size() || targetIndex >= m_results.size()
+      || sourceIndex == targetIndex) {
+    return;
+  }
+  if (!m_openFolder.empty()) {
+    // Inside a folder: reorder the folder's own list.
+    auto folders = parseLauncherFolders(m_config->config().shell.launcher.folders);
+    const auto it = std::ranges::find(folders, m_openFolder, &LauncherFolder::name);
+    if (it == folders.end()) {
+      return;
+    }
+    std::vector<std::string> ids;
+    for (const auto& r : m_results) {
+      ids.push_back(arrangeKey(r));
+    }
+    std::string moved = ids[sourceIndex];
+    ids.erase(ids.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
+    ids.insert(ids.begin() + static_cast<std::ptrdiff_t>(targetIndex), std::move(moved));
+    // Keep entries the folder lists but that aren't shown (uninstalled apps) at the end.
+    for (const auto& id : it->apps) {
+      if (!std::ranges::contains(ids, id)) {
+        ids.push_back(id);
+      }
+    }
+    it->apps = std::move(ids);
+    if (m_config->setOverride({"shell", "launcher", "folders"}, formatLauncherFolders(folders))) {
+      reapplyCurrentQuery();
+    }
+    return;
+  }
+  // Save the whole visible order, so items that were only sorted A to Z stay where you saw them.
+  std::vector<std::string> keys;
+  keys.reserve(m_results.size());
+  for (const auto& r : m_results) {
+    keys.push_back(arrangeKey(r));
+  }
+  std::string moved = keys[sourceIndex];
+  keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
+  keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(targetIndex), std::move(moved));
+  if (m_config->setOverride({"shell", "launcher", "order"}, std::move(keys))) {
+    reapplyCurrentQuery();
+  }
+}
+
 bool LauncherPanel::dismissTransientUi() {
   // Escape (or a click on empty space) inside a folder goes back to all apps.
   if (m_openFolder.empty()) {
@@ -3489,7 +3589,11 @@ void LauncherPanel::applyActiveCategory() {
   case All:
     m_results = m_allResults;
     if (m_scopedProviderId.empty() && m_query.empty()) {
-      applyPinnedApplicationOrder();
+      if (arrangingFreely()) {
+        applyArrangedOrder();
+      } else {
+        applyPinnedApplicationOrder();
+      }
     }
     break;
   case Pinned:

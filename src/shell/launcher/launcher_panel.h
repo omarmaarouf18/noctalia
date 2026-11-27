@@ -140,6 +140,9 @@ private:
   // Folders: browsing shows folder tiles instead of their apps; an open folder shows only its apps.
   void applyFolders(std::string_view query);
   void activateFromPointer(std::size_t index);
+  bool arrangingFreely() const;
+  void applyArrangedOrder();
+  void reorderArranged(std::size_t sourceIndex, std::size_t targetIndex);
   bool dismissTransientUi() override;
   std::string m_openFolder;
   std::optional<std::size_t> m_lastClickIndex;
