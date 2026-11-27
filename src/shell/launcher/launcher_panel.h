@@ -143,6 +143,8 @@ private:
   bool arrangingFreely() const;
   void applyArrangedOrder();
   void reorderArranged(std::size_t sourceIndex, std::size_t targetIndex);
+  // Drag an app onto another app: make a folder of the two. Onto a folder: put it inside.
+  void mergeIntoFolder(std::size_t sourceIndex, std::size_t targetIndex);
   bool dismissTransientUi() override;
   std::string m_openFolder;
   std::optional<std::size_t> m_lastClickIndex;

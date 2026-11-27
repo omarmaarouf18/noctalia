@@ -43,6 +43,8 @@ struct LauncherResult {
   double score = 0.0;
   int recentlyUsedIndex = 0; // Higher is more recent. <=0 means no record or too old.
   bool pinned = false;       // Set by LauncherPanel for launcher-owned pinned applications.
+  // Launcher folders: icon paths of up to four member apps, drawn as a 2x2 preview.
+  std::vector<std::string> previewIcons;
 };
 
 class LauncherProvider {

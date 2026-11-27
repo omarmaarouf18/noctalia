@@ -620,6 +620,24 @@ namespace {
           })
       );
 
+      // Folder tile: a rounded square with up to four app icons inside (GNOME style).
+      m_col->addChild(
+          ui::box({
+              .out = &m_folderBox,
+              .fill = colorSpecFromRole(ColorRole::SurfaceContainerHighest, 0.85F),
+              .radius = Style::radiusLg * m_style.scale,
+              .width = launcherGridIconSize(m_style),
+              .height = launcherGridIconSize(m_style),
+              .visible = false,
+              .participatesInLayout = false,
+          })
+      );
+      for (auto& mini : m_folderIcons) {
+        auto image = ui::image({.out = &mini, .visible = false});
+        image->setParticipatesInLayout(false);
+        m_folderBox->addChild(std::move(image));
+      }
+
       m_col->addChild(
           ui::image({
               .out = &m_image,
@@ -663,12 +681,16 @@ namespace {
 
     void setListStyle(LauncherListStyle style) { m_style = style; }
     void setReorderTarget(bool target) { m_reorderTarget = target; }
+    // Dropping here would group the dragged app with this one.
+    void setMergeTarget(bool target) { m_mergeTarget = target; }
+    // The item being dragged stays faint in place while its picture follows the pointer.
+    void setDragSource(bool source) { setOpacity(source ? 0.3F : 1.0F); }
 
     void
     bind(Renderer& renderer, const LauncherResult& result, float width, float height, bool selected, bool hovered) {
       m_selected = selected;
       m_hovered = hovered;
-      m_iconPath = result.iconPath;
+      m_iconPath = result.previewIcons.empty() ? result.iconPath : std::string{};
       m_fallbackGlyph = result.glyphName.empty() ? "app-window" : result.glyphName;
       const float iconSize = launcherGridIconSize(m_style);
       m_iconTargetSize = static_cast<int>(std::round(iconSize));
@@ -697,6 +719,7 @@ namespace {
       m_image->setParticipatesInLayout(false);
       m_glyph->setVisible(false);
       m_glyph->setParticipatesInLayout(false);
+      bindFolderPreview(renderer, result, iconSize);
       m_badgeHost->setVisible(m_badgeVisible);
       m_badgeHost->setParticipatesInLayout(m_badgeVisible);
 
@@ -710,6 +733,8 @@ namespace {
         m_badgeLabel->setPosition(
             (iconSize - m_badgeLabel->width()) * 0.5F, (iconSize - m_badgeLabel->height()) * 0.5F
         );
+      } else if (m_showingFolderPreview) {
+        m_image->clear(renderer);
       } else if (m_style.showIcons) {
         m_image->setParticipatesInLayout(true);
         m_glyph->setParticipatesInLayout(true);
@@ -756,6 +781,38 @@ namespace {
       return ready;
     }
 
+    void bindFolderPreview(Renderer& renderer, const LauncherResult& result, float iconSize) {
+      m_showingFolderPreview = m_style.showIcons && !result.previewIcons.empty();
+      m_folderBox->setVisible(m_showingFolderPreview);
+      m_folderBox->setParticipatesInLayout(m_showingFolderPreview);
+      if (!m_showingFolderPreview) {
+        for (auto* mini : m_folderIcons) {
+          mini->setVisible(false);
+        }
+        return;
+      }
+      m_folderBox->setFrameSize(iconSize, iconSize);
+      const float pad = std::round(iconSize * 0.1F);
+      const float mini = std::floor((iconSize - pad * 3.0F) * 0.5F);
+      for (std::size_t i = 0; i < m_folderIcons.size(); ++i) {
+        Image* image = m_folderIcons[i];
+        if (i >= result.previewIcons.size()) {
+          image->clear(renderer);
+          image->setVisible(false);
+          continue;
+        }
+        const float x = pad + static_cast<float>(i % 2) * (mini + pad);
+        const float y = pad + static_cast<float>(i / 2) * (mini + pad);
+        image->setPosition(x, y);
+        image->setSize(mini, mini);
+        image->setAsyncReadyCallback([image] { image->setVisible(true); });
+        const bool ready = image->setSourceFile(
+            renderer, result.previewIcons[i], {.targetSize = static_cast<int>(std::round(mini * 2.0F)), .mipmap = true}
+        );
+        image->setVisible(ready);
+      }
+    }
+
   protected:
     void doLayout(Renderer& renderer) override {
       m_col->setSize(width(), height());
@@ -774,7 +831,11 @@ namespace {
       } else {
         m_col->setFill(m_style.listItemBackground.value_or(clearColorSpec()));
       }
-      if (m_reorderTarget) {
+      if (m_mergeTarget) {
+        // Dropping here makes a group: show the target as a folder-to-be.
+        m_col->setFill(colorSpecFromRole(ColorRole::Primary, 0.25F));
+        m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth * 1.5F);
+      } else if (m_reorderTarget) {
         m_col->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
       } else {
         m_col->clearBorder();
@@ -811,6 +872,10 @@ namespace {
     bool m_badgeVisible = false;
     bool m_isAppIcon = false;
     bool m_reorderTarget = false;
+    bool m_mergeTarget = false;
+    bool m_showingFolderPreview = false;
+    Box* m_folderBox = nullptr;
+    std::array<Image*, 4> m_folderIcons{};
   };
 
   struct LauncherSectionRowData {
@@ -1185,10 +1250,34 @@ public:
   void setOnActivate(ActivateCallback callback) { m_onActivate = std::move(callback); }
   void setOnSecondaryActivate(SecondaryActivateCallback callback) { m_onSecondaryActivate = std::move(callback); }
   void setOnReorder(ReorderCallback callback) { m_onReorder = std::move(callback); }
+  // Drop an app onto another app (or a folder) to group them.
+  void setOnMerge(ReorderCallback callback) { m_onMerge = std::move(callback); }
+  void setMergeEnabled(bool enabled) { m_mergeEnabled = enabled; }
 
   std::size_t itemCount() const override { return m_results == nullptr ? 0U : m_results->size(); }
 
   [[nodiscard]] std::unique_ptr<Node> createTile() override { return std::make_unique<LauncherAppGridTile>(m_style); }
+
+  std::unique_ptr<Node> createDragGhost(std::size_t index, float cellWidth, float cellHeight) override {
+    if (m_renderer == nullptr || m_results == nullptr || index >= m_results->size()) {
+      return {};
+    }
+    auto ghost = std::make_unique<LauncherAppGridTile>(m_style);
+    ghost->setSize(cellWidth, cellHeight);
+    ghost->bind(*m_renderer, (*m_results)[index], cellWidth, cellHeight, false, true);
+    ghost->setOpacity(0.9F);
+    return ghost;
+  }
+
+  void onPointerDragOverCell(
+      std::optional<std::size_t> index, float cellLocalX, float cellLocalY, float cellWidth, float cellHeight
+  ) override {
+    // The middle of a tile groups; its edges reorder.
+    const bool overMiddle = cellLocalX > cellWidth * 0.22F && cellLocalX < cellWidth * 0.78F
+        && cellLocalY > cellHeight * 0.12F && cellLocalY < cellHeight * 0.72F;
+    m_dropMerge = m_mergeEnabled && index.has_value() && m_dragSourceIndex.has_value() && *index != *m_dragSourceIndex
+        && overMiddle && canMerge(*m_dragSourceIndex, *index);
+  }
 
   void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override {
     if (m_renderer == nullptr || m_results == nullptr || index >= m_results->size()) {
@@ -1196,7 +1285,10 @@ public:
     }
     auto* gridTile = static_cast<LauncherAppGridTile*>(&tile);
     gridTile->setListStyle(m_style);
-    gridTile->setReorderTarget(m_dropIndex.has_value() && *m_dropIndex == index);
+    const bool isDropTarget = m_dropIndex.has_value() && *m_dropIndex == index;
+    gridTile->setMergeTarget(isDropTarget && m_dropMerge);
+    gridTile->setDragSource(m_dragging && m_dragSourceIndex == index);
+    gridTile->setReorderTarget(isDropTarget && !m_dropMerge);
     gridTile->bind(*m_renderer, (*m_results)[index], tile.width(), tile.height(), selected, hovered);
   }
 
@@ -1248,10 +1340,13 @@ public:
     if (!m_dragSourceIndex.has_value()) {
       return false;
     }
+    const bool startedDragging = !m_dragging;
     m_dragging = true;
     const std::optional<std::size_t> nextTarget =
         index.has_value() && *index != *m_dragSourceIndex && isReorderable(*index) ? index : std::nullopt;
-    if (nextTarget == m_dropIndex) {
+    const bool mergeChanged = m_dropMerge != m_lastDropMerge;
+    m_lastDropMerge = m_dropMerge;
+    if (nextTarget == m_dropIndex && !mergeChanged && !startedDragging) {
       return false;
     }
     m_dropIndex = nextTarget;
@@ -1261,13 +1356,20 @@ public:
   PointerReleaseResult onPointerRelease(std::optional<std::size_t> /*index*/) override {
     const auto sourceIndex = m_dragSourceIndex;
     const auto targetIndex = m_dropIndex;
-    const bool reordered = m_dragging && sourceIndex.has_value() && targetIndex.has_value() && m_onReorder;
+    const bool merge = m_dropMerge && m_onMerge;
+    const bool reordered = m_dragging && sourceIndex.has_value() && targetIndex.has_value() && (merge || m_onReorder);
     const bool activated = !m_dragging && sourceIndex.has_value();
     m_dragSourceIndex.reset();
     m_dropIndex.reset();
     m_dragging = false;
+    m_dropMerge = false;
+    m_lastDropMerge = false;
     if (reordered) {
-      m_onReorder(*sourceIndex, *targetIndex);
+      if (merge) {
+        m_onMerge(*sourceIndex, *targetIndex);
+      } else {
+        m_onReorder(*sourceIndex, *targetIndex);
+      }
     }
     return {
         .rebind = sourceIndex.has_value() || targetIndex.has_value(),
@@ -1279,6 +1381,8 @@ public:
     m_dragSourceIndex.reset();
     m_dropIndex.reset();
     m_dragging = false;
+    m_dropMerge = false;
+    m_lastDropMerge = false;
   }
 
   void onActivate(std::size_t index) override {
@@ -1294,6 +1398,17 @@ public:
   }
 
 private:
+  // An app can join another app or a folder; folders don't go into anything.
+  bool canMerge(std::size_t source, std::size_t target) const {
+    if (m_results == nullptr || source >= m_results->size() || target >= m_results->size()) {
+      return false;
+    }
+    const auto& s = (*m_results)[source];
+    const auto& t = (*m_results)[target];
+    return s.providerId == kApplicationsProviderId
+        && (t.providerId == kApplicationsProviderId || t.providerId == kFolderProviderId);
+  }
+
   bool isReorderable(std::size_t index) const {
     return m_reorderEnabled && m_results != nullptr && index < m_results->size()
         && (m_reorderAll || (*m_results)[index].pinned);
@@ -1307,6 +1422,10 @@ private:
   ReorderCallback m_onReorder;
   bool m_reorderEnabled = false;
   bool m_reorderAll = false;
+  bool m_mergeEnabled = false;
+  bool m_dropMerge = false;
+  bool m_lastDropMerge = false;
+  ReorderCallback m_onMerge;
   std::optional<std::size_t> m_dragSourceIndex;
   std::optional<std::size_t> m_dropIndex;
   bool m_dragging = false;
@@ -1823,6 +1942,9 @@ void LauncherPanel::create() {
   });
   m_gridAdapter->setOnActivate(onActivate);
   m_gridAdapter->setOnSecondaryActivate(onSecondaryActivate);
+  m_gridAdapter->setOnMerge([this](std::size_t sourceIndex, std::size_t targetIndex) {
+    mergeIntoFolder(sourceIndex, targetIndex);
+  });
   m_gridAdapter->setOnReorder([this](std::size_t sourceIndex, std::size_t targetIndex) {
     if (sourceIndex >= m_results.size() || targetIndex >= m_results.size()) {
       return;
@@ -2185,6 +2307,7 @@ void LauncherPanel::syncLauncherViewLayout(Renderer* renderer) {
       m_query.empty() && m_scopedProviderId.empty() && (m_activeCategoryType == Pinned || arranging);
   m_listAdapter->setReorderAll(arranging);
   m_gridAdapter->setReorderAll(arranging);
+  m_gridAdapter->setMergeEnabled(arranging && m_openFolder.empty());
   const bool listReorderEnabledChanged = m_listAdapter->setReorderEnabled(reorderEnabled);
   const bool gridReorderEnabledChanged = m_gridAdapter->setReorderEnabled(reorderEnabled);
   const bool reorderEnabledChanged = listReorderEnabledChanged || gridReorderEnabledChanged;
@@ -2952,8 +3075,18 @@ void LauncherPanel::applyFolders(std::string_view query) {
   }
 
   std::vector<std::string> grouped;
-  for (const auto& folder : folders) {
-    for (auto& path : launcherFolderPaths(folder)) {
+  std::vector<std::vector<std::string>> previews(folders.size());
+  for (std::size_t f = 0; f < folders.size(); ++f) {
+    for (auto& path : launcherFolderPaths(folders[f])) {
+      // First four member icons become the folder's 2x2 preview.
+      if (previews[f].size() < 4) {
+        const auto app = std::ranges::find_if(m_allResults, [&](const LauncherResult& r) {
+          return isApp(r) && r.desktopEntryPath == path && !r.iconPath.empty();
+        });
+        if (app != m_allResults.end()) {
+          previews[f].push_back(app->iconPath);
+        }
+      }
       grouped.push_back(std::move(path));
     }
   }
@@ -2962,8 +3095,10 @@ void LauncherPanel::applyFolders(std::string_view query) {
   });
 
   std::vector<LauncherResult> tiles;
-  for (const auto& folder : folders) {
+  for (std::size_t f = 0; f < folders.size(); ++f) {
+    const auto& folder = folders[f];
     LauncherResult tile;
+    tile.previewIcons = std::move(previews[f]);
     tile.id = folder.name;
     tile.providerId = std::string(kFolderProviderId);
     tile.title = folder.name;
@@ -3040,6 +3175,73 @@ void LauncherPanel::reorderArranged(std::size_t sourceIndex, std::size_t targetI
   keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
   keys.insert(keys.begin() + static_cast<std::ptrdiff_t>(targetIndex), std::move(moved));
   if (m_config->setOverride({"shell", "launcher", "order"}, std::move(keys))) {
+    reapplyCurrentQuery();
+  }
+}
+
+void LauncherPanel::mergeIntoFolder(std::size_t sourceIndex, std::size_t targetIndex) {
+  if (m_config == nullptr || !m_openFolder.empty() || sourceIndex >= m_results.size()
+      || targetIndex >= m_results.size() || sourceIndex == targetIndex) {
+    return;
+  }
+  const LauncherResult source = m_results[sourceIndex];
+  const LauncherResult target = m_results[targetIndex];
+  if (source.providerId != kApplicationsProviderId) {
+    return;
+  }
+  const std::string sourceId = arrangeKey(source);
+  auto folders = parseLauncherFolders(m_config->config().shell.launcher.folders);
+  for (auto& folder : folders) {
+    std::erase(folder.apps, sourceId);
+  }
+
+  std::string folderName;
+  if (target.providerId == kFolderProviderId) {
+    const auto it = std::ranges::find(folders, target.id, &LauncherFolder::name);
+    if (it == folders.end()) {
+      return;
+    }
+    it->apps.push_back(sourceId);
+    folderName = it->name;
+  } else if (target.providerId == kApplicationsProviderId) {
+    const std::string targetId = arrangeKey(target);
+    for (auto& folder : folders) {
+      std::erase(folder.apps, targetId);
+    }
+    // Name it after what the two apps share (GNOME does the same); rename it in settings.
+    const auto firstCategory = [](const std::string& c) {
+      return StringUtils::trim(std::string_view(c).substr(0, c.find(';')));
+    };
+    std::string name = firstCategory(target.category);
+    if (name.empty() || (firstCategory(source.category) != name && !firstCategory(source.category).empty())) {
+      name = name.empty() ? firstCategory(source.category) : name;
+    }
+    if (name.empty()) {
+      name = i18n::tr("launcher.context-menu.new-folder");
+    }
+    const std::string base = name;
+    for (int n = 2; std::ranges::contains(folders, name, &LauncherFolder::name); ++n) {
+      name = std::format("{} {}", base, n);
+    }
+    folders.push_back(LauncherFolder{.name = name, .apps = {targetId, sourceId}});
+    folderName = name;
+  } else {
+    return;
+  }
+  std::erase_if(folders, [](const LauncherFolder& f) { return f.apps.empty(); });
+
+  // The folder takes the place of the app it was dropped on.
+  std::vector<std::string> keys;
+  keys.reserve(m_results.size());
+  for (const auto& r : m_results) {
+    keys.push_back(arrangeKey(r));
+  }
+  keys[targetIndex] = "folder:" + folderName;
+  keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
+
+  const bool foldersChanged = m_config->setOverride({"shell", "launcher", "folders"}, formatLauncherFolders(folders));
+  const bool orderChanged = m_config->setOverride({"shell", "launcher", "order"}, std::move(keys));
+  if (foldersChanged || orderChanged) {
     reapplyCurrentQuery();
   }
 }
