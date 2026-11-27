@@ -503,6 +503,7 @@
       "audio": "Audio",
       "bluetooth": "Bluetooth",
       "caffeine": "Caffeine",
+      "ethernet": "Ethernet",
       "clipboard": "Clipboard",
       "dark-mode": {
         "auto": "Auto Mode",
