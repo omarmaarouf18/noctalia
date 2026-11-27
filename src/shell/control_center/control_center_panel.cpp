@@ -22,6 +22,7 @@
 #include "ui/scroll_into_view.h"
 #include "ui/split_pane_focus.h"
 #include "ui/style.h"
+#include "util/string_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -102,6 +103,7 @@ bool ControlCenterPanel::dismissTransientUi() {
 }
 
 void ControlCenterPanel::create() {
+  applyTabScope(pendingOpenContext());
   const float scale = contentScale();
   const ControlCenterSidebarMode sidebarMode = sidebarModeForOpen(pendingOpenContext());
   m_compact = sidebarMode == ControlCenterSidebarMode::Compact;
@@ -420,6 +422,8 @@ void ControlCenterPanel::onOpen(std::string_view context) {
   }
   const bool animateTabSwitch = !m_firstOpenAfterCreate;
   m_firstOpenAfterCreate = false;
+  applyTabScope(context);
+  syncTabVisibility();
   selectTab(tabFromContext(context), animateTabSwitch);
 }
 
@@ -466,6 +470,7 @@ void ControlCenterPanel::onClose() {
   }
   m_tabTransitionActive = false;
   m_activeTab = TabId::Home;
+  m_tabScope.clear();
   for (auto& tab : m_tabs) {
     tab->setActive(false);
     tab->onClose();
@@ -525,7 +530,7 @@ bool ControlCenterPanel::isTabFeatureAvailable(TabId tab) const {
   }
 }
 
-bool ControlCenterPanel::isTabVisible(TabId tab) const {
+bool ControlCenterPanel::isTabConfigVisible(TabId tab) const {
   if (!isTabFeatureAvailable(tab)) {
     return false;
   }
@@ -535,6 +540,30 @@ bool ControlCenterPanel::isTabVisible(TabId tab) const {
   }
   const auto& hidden = m_config->config().controlCenter.hiddenTabs;
   return !std::ranges::contains(hidden, tabKey(tab));
+}
+
+bool ControlCenterPanel::isTabVisible(TabId tab) const {
+  if (!m_tabScope.empty()) {
+    // A scoped open shows exactly the requested tabs (still subject to feature
+    // availability), so a bar region can open a focused control center.
+    return isTabFeatureAvailable(tab) && std::ranges::contains(m_tabScope, tab);
+  }
+  return isTabConfigVisible(tab);
+}
+
+void ControlCenterPanel::applyTabScope(std::string_view context) {
+  m_tabScope.clear();
+  if (context.find(',') == std::string_view::npos) {
+    return;
+  }
+  for (const auto part : StringUtils::split(context, ',')) {
+    const std::string key = StringUtils::trim(part);
+    for (const auto& meta : kTabs) {
+      if (key == meta.key && !std::ranges::contains(m_tabScope, meta.id)) {
+        m_tabScope.push_back(meta.id);
+      }
+    }
+  }
 }
 
 bool ControlCenterPanel::isTabShown(TabId tab) const {
@@ -560,7 +589,7 @@ std::vector<ControlCenterPanel::LauncherTabEntry> ControlCenterPanel::visibleTab
   std::vector<LauncherTabEntry> out;
   out.reserve(kTabCount - 1);
   for (const auto& meta : kTabs) {
-    if (meta.id == TabId::Home || !isTabVisible(meta.id)) {
+    if (meta.id == TabId::Home || !isTabConfigVisible(meta.id)) {
       continue;
     }
     out.push_back({.key = meta.key, .titleKey = meta.titleKey, .glyph = meta.glyph});
@@ -578,6 +607,11 @@ std::string_view ControlCenterPanel::tabKey(TabId tab) {
 }
 
 ControlCenterPanel::TabId ControlCenterPanel::firstVisibleTab() const {
+  for (const TabId tab : m_tabScope) {
+    if (isTabFeatureAvailable(tab)) {
+      return tab;
+    }
+  }
   for (const auto& meta : kTabs) {
     if (isTabVisible(meta.id)) {
       return meta.id;
@@ -894,6 +928,10 @@ ControlCenterSidebarMode ControlCenterPanel::sidebarModeForOpen(std::string_view
 }
 
 ControlCenterPanel::TabId ControlCenterPanel::tabFromContext(std::string_view context) const {
+  // A scoped context ("media,calendar") opens on its first listed tab.
+  if (const auto comma = context.find(','); comma != std::string_view::npos) {
+    context = StringUtils::trimRightView(StringUtils::trimLeftView(context.substr(0, comma)));
+  }
   for (const auto& tab : kTabs) {
     if (context == tab.key) {
       return tab.id;
