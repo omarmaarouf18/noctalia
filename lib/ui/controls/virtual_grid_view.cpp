@@ -661,6 +661,25 @@ void VirtualGridView::onPointerMotion(float localX, float localY) {
       updateAreaScroll();
       return;
     }
+    if (m_dragGhost == nullptr && m_pressIndex.has_value() && m_canvas != nullptr) {
+      if (auto ghost = m_adapter->createDragGhost(*m_pressIndex, m_cellWidth, m_cellHeightResolved)) {
+        ghost->setParticipatesInLayout(false);
+        ghost->setZIndex(1000);
+        m_dragGhost = m_canvas->addChild(std::move(ghost));
+      }
+    }
+    if (m_dragGhost != nullptr) {
+      m_dragGhost->setPosition(localX - m_pressCellLocalX, localY - m_pressCellLocalY);
+      markLayoutDirty();
+    }
+    if (idx.has_value()) {
+      float cellX = 0.0F;
+      float cellY = 0.0F;
+      cellLocalAt(localX, localY, *idx, cellX, cellY);
+      m_adapter->onPointerDragOverCell(idx, cellX, cellY, m_cellWidth, m_cellHeightResolved);
+    } else {
+      m_adapter->onPointerDragOverCell(std::nullopt, 0.0F, 0.0F, m_cellWidth, m_cellHeightResolved);
+    }
     if (m_adapter->onPointerDrag(idx, localX, localY, m_cellWidth, m_cellHeightResolved)) {
       notifyDataChanged();
     }
@@ -752,6 +771,9 @@ void VirtualGridView::onPointerPress(float localX, float localY) {
   cellLocalAt(localX, localY, *idx, cellLocalX, cellLocalY);
   if (m_adapter->onPointerPress(*idx, cellLocalX, cellLocalY, m_cellWidth, m_cellHeightResolved)) {
     m_adapterPointerCapture = true;
+    m_pressIndex = idx;
+    m_pressCellLocalX = cellLocalX;
+    m_pressCellLocalY = cellLocalY;
     m_pressLocalX = localX;
     m_pressLocalY = localY;
     m_dragThresholdPassed = false;
@@ -781,6 +803,7 @@ void VirtualGridView::onPointerRelease(float localX, float localY) {
   const bool area = std::exchange(m_areaPointerCapture, false);
   m_adapterPointerCapture = false;
   m_selectionBox->setVisible(false);
+  removeDragGhost();
   const auto result = m_adapter->onPointerRelease(area ? std::nullopt : indexAt(localX, localY));
   markLayoutDirty();
   if (result.rebind) {
@@ -791,9 +814,19 @@ void VirtualGridView::onPointerRelease(float localX, float localY) {
   }
 }
 
+void VirtualGridView::removeDragGhost() {
+  if (m_dragGhost != nullptr && m_canvas != nullptr) {
+    m_canvas->removeChild(m_dragGhost);
+    markLayoutDirty();
+  }
+  m_dragGhost = nullptr;
+  m_pressIndex.reset();
+}
+
 void VirtualGridView::cancelPointerGesture() {
   m_externalDragScrollDelta = 0;
   stopAreaScroll();
+  removeDragGhost();
   const bool captured = std::exchange(m_adapterPointerCapture, false);
   m_areaPointerCapture = false;
   if (m_selectionBox != nullptr) {

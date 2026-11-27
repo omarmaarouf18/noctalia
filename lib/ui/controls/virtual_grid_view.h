@@ -85,6 +85,18 @@ public:
     return false;
   }
 
+  // While a held press is dragged: where the pointer sits inside the cell under it, so an
+  // adapter can tell "drop between items" from "drop onto an item". Called before onPointerDrag.
+  virtual void onPointerDragOverCell(
+      std::optional<std::size_t> /*index*/, float /*cellLocalX*/, float /*cellLocalY*/, float /*cellWidth*/,
+      float /*cellHeight*/
+  ) {}
+
+  // Optional picture of the dragged item that follows the pointer. Return null for none.
+  virtual std::unique_ptr<Node> createDragGhost(std::size_t /*index*/, float /*cellWidth*/, float /*cellHeight*/) {
+    return {};
+  }
+
   struct PointerReleaseResult {
     // The visible pool needs rebinding.
     bool rebind = false;
@@ -273,6 +285,12 @@ private:
   // Press point of the captured press, and whether the pointer has travelled
   // far enough since for the gesture to count as a drag. Only meaningful while
   // m_adapterPointerCapture holds, and both are set when capture begins.
+  // Drag ghost: the dragged item drawn under the pointer, offset by where it was grabbed.
+  Node* m_dragGhost = nullptr;
+  std::optional<std::size_t> m_pressIndex;
+  float m_pressCellLocalX = 0.0F;
+  float m_pressCellLocalY = 0.0F;
+  void removeDragGhost();
   float m_pressLocalX = 0.0F;
   float m_pressLocalY = 0.0F;
   bool m_dragThresholdPassed = false;
