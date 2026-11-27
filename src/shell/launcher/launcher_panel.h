@@ -135,6 +135,7 @@ private:
   void refreshLauncherAppIconColorization();
   void updateLauncherGridMetrics(Renderer& renderer);
   void updatePinnedApplicationState();
+  void hideDockPinnedApplications(std::string_view query);
   void applyPinnedApplicationOrder();
   void reorderPinnedApplication(std::string_view sourcePath, std::string_view targetPath);
   void syncLauncherAvatar(Renderer& renderer);

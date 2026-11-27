@@ -199,6 +199,7 @@ show_icons = true
 show_app_origin_indicator = true
 compact = false
 app_grid = false
+hide_dock_pinned = false
 colorize_icons = false
 show_app_actions = false
 track_usage = true
@@ -227,6 +228,7 @@ provider_prefix = "/"
 | `show_app_origin_indicator` | `true`     | Package-origin overlays (Flatpak, Snap, Nix, AppImage) on application results.                                                                                                                                                     |
 | `compact`                   | `false`    | Smaller icons, tighter padding, single-line rows without subtitles.                                                                                                                                                                |
 | `app_grid`                  | `false`    | Icon grid for Applications, Emoji, Wallpaper, Session, and the provider overview. Other providers, and global searches with any list result, use lists. The toggle is hidden for list-only providers and when `show_icons` is off. |
+| `hide_dock_pinned`          | `false`    | Hide applications pinned to the dock while browsing with an empty query, so the launcher and dock do not repeat each other. Searching still finds them. Needs the dock enabled. |
 | `colorize_icons`            | `false`    | Tint application and window result icons with `[shell].app_icon_color`. Wallpaper thumbnails and other provider images keep their colors.                                                                                          |
 
 Settings → Panels → Launcher (Display).

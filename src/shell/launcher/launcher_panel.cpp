@@ -2713,6 +2713,8 @@ void LauncherPanel::onInputChanged(const std::string& text) {
     }
   }
 
+  hideDockPinnedApplications(text);
+
   if (m_browserMode) {
     std::vector<LauncherCategory> providerCategories;
     if (!m_resultProviderId.empty()) {
@@ -2795,6 +2797,31 @@ void LauncherPanel::onInputChanged(const std::string& text) {
   m_anyProviderLoading = anyProviderLoading;
 
   applyActiveCategory();
+}
+
+void LauncherPanel::hideDockPinnedApplications(std::string_view query) {
+  if (m_config == nullptr || !query.empty()) {
+    return;
+  }
+  const auto& cfg = m_config->config();
+  if (!cfg.shell.launcher.hideDockPinned || !cfg.dock.enabled || cfg.dock.pinned.empty()) {
+    return;
+  }
+
+  std::vector<std::string> dockPaths;
+  for (const DesktopEntry& entry : shell::dock::pinned_apps::resolveEntries(cfg.dock.pinned)) {
+    if (!entry.path.empty()) {
+      dockPaths.push_back(entry.path);
+    }
+  }
+  if (dockPaths.empty()) {
+    return;
+  }
+
+  // Browsing only: a search still surfaces dock apps so they stay launchable by name.
+  std::erase_if(m_allResults, [&dockPaths](const LauncherResult& result) {
+    return result.providerId == kApplicationsProviderId && std::ranges::contains(dockPaths, result.desktopEntryPath);
+  });
 }
 
 void LauncherPanel::applyPinnedApplicationOrder() {

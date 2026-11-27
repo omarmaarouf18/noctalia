@@ -1219,6 +1219,8 @@ struct ShellConfig {
     bool showAppOriginIndicator = true;
     bool compact = false;
     bool appGrid = false;
+    // Hide applications already pinned to the dock while browsing (empty query).
+    bool hideDockPinned = false;
     bool showAppActions = false;
     bool trackUsage = true;
     bool sortByUsage = true;

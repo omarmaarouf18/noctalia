@@ -2915,6 +2915,10 @@
           "description": "Show grid-capable provider results and the provider overview as an icon grid instead of rows",
           "label": "Grid View"
         },
+        "launcher-hide-dock-pinned": {
+          "description": "Hide applications pinned to the dock when browsing; searching still finds them",
+          "label": "Hide Dock Apps"
+        },
         "launcher-ignore-mouse": {
           "description": "Ignore mouse hover, motion, and clicks inside the launcher for keyboard-only navigation",
           "label": "Ignore Mouse Input"

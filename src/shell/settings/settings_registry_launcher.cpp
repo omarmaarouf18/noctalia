@@ -166,6 +166,11 @@ namespace settings::registry {
         ToggleSetting{cfg.shell.launcher.appGrid}, "launcher grid icons view layout"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Launcher, "display", tr("settings.schema.panels.launcher-hide-dock-pinned.label"),
+        tr("settings.schema.panels.launcher-hide-dock-pinned.description"), {"shell", "launcher", "hide_dock_pinned"},
+        ToggleSetting{cfg.shell.launcher.hideDockPinned}, "launcher hide dock pinned apps duplicate"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Launcher, "display", tr("settings.schema.panels.launcher-compact.label"),
         tr("settings.schema.panels.launcher-compact.description"), {"shell", "launcher", "compact"},
         ToggleSetting{cfg.shell.launcher.compact}, "launcher compact rows dense"
