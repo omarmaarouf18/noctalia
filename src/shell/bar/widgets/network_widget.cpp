@@ -29,7 +29,7 @@ namespace {
       return s.ssid;
     }
     if (s.kind == NetworkConnectivity::Wired && s.connected) {
-      return s.interfaceName.empty() ? i18n::tr("bar.widgets.network.wired") : s.interfaceName;
+      return i18n::tr("bar.widgets.network.wired");
     }
     if (s.kind == NetworkConnectivity::Cellular && s.connected) {
       if (modem != nullptr && !modem->operatorName.empty()) {

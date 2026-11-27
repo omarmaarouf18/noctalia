@@ -109,7 +109,7 @@ namespace {
       return s.ssid;
     }
     if (s.kind == NetworkConnectivity::Wired && s.connected) {
-      return s.interfaceName.empty() ? i18n::tr("control-center.network.wired-connection") : s.interfaceName;
+      return i18n::tr("control-center.network.wired-connection");
     }
     if (s.kind == NetworkConnectivity::Cellular && s.connected) {
       if (modem != nullptr && !modem->operatorName.empty()) {
@@ -683,6 +683,57 @@ std::unique_ptr<Flex> NetworkTab::create() {
   currentCard->addChild(std::move(connRow));
 
   tab->addChild(std::move(currentCard));
+
+  auto ethernetCard = ui::column({
+      .out = &m_ethernetCard,
+      .visible = false,
+      .configure = [scale, opacity = panelCardOpacity()](Flex& card) { applySectionCardStyle(card, scale, opacity); },
+  });
+  ethernetCard->addChild(
+      ui::row(
+          {.align = FlexAlign::Center, .gap = Style::spaceSm * scale},
+          ui::glyph({
+              .glyph = "ethernet",
+              .glyphSize = Style::baseGlyphSize * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+          }),
+          ui::label({
+              .text = i18n::tr("control-center.network.ethernet"),
+              .fontSize = Style::fontSizeBody * scale,
+              .fontWeight = FontWeight::Bold,
+              .color = colorSpecFromRole(ColorRole::OnSurface),
+          }),
+          ui::label({
+              .out = &m_ethernetDetail,
+              .fontSize = Style::fontSizeCaption * scale,
+              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+              .flexGrow = 1.0F,
+          }),
+          ui::button({
+              .out = &m_ethernetButton,
+              .glyph = "plug",
+              .glyphSize = Style::baseGlyphSize * scale,
+              .padding = Style::spaceXs * scale,
+              .styleRadius = Style::radiusSm,
+              .styleRadiusScale = scale,
+              .onClick = [this] {
+                if (m_network == nullptr || m_actionPending) {
+                  return;
+                }
+                const NetworkState& st = m_network->state();
+                const bool wiredUp = st.kind == NetworkConnectivity::Wired && st.connected;
+                if (wiredUp) {
+                  m_network->disconnect();
+                } else if (!m_network->activateWiredConnection()) {
+                  return;
+                }
+                beginPendingAction(wiredUp);
+                PanelManager::instance().refresh();
+              },
+          })
+      )
+  );
+  tab->addChild(std::move(ethernetCard));
 
   auto passwordCard = ui::column({
       .out = &m_passwordCard,
@@ -1291,6 +1342,21 @@ void NetworkTab::syncCurrentCard() {
     m_disconnectButton->setGlyph(s.connected ? "plug-off" : "plug");
     m_disconnectButton->setVariant(s.connected ? ButtonVariant::Destructive : ButtonVariant::Default);
     m_disconnectButton->setEnabled(!m_actionPending);
+  }
+  if (m_ethernetCard != nullptr) {
+    const bool wiredUp = s.kind == NetworkConnectivity::Wired && s.connected;
+    m_ethernetCard->setVisible(wiredUp || m_network->canActivateWiredConnection());
+    if (m_ethernetDetail != nullptr) {
+      m_ethernetDetail->setText(
+          wiredUp ? i18n::tr("control-center.network.ethernet-connected")
+                  : i18n::tr("control-center.network.ethernet-available")
+      );
+    }
+    if (m_ethernetButton != nullptr) {
+      m_ethernetButton->setGlyph(wiredUp ? "plug-off" : "plug");
+      m_ethernetButton->setVariant(wiredUp ? ButtonVariant::Destructive : ButtonVariant::Default);
+      m_ethernetButton->setEnabled(!m_actionPending);
+    }
   }
   if (m_wifiToggle != nullptr) {
     m_wifiToggle->setChecked(m_wifiTogglePending ? m_wifiToggleTarget : s.wirelessEnabled);

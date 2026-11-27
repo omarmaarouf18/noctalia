@@ -160,7 +160,7 @@
         "vpn": "VPN",
         "wan-ip": "WAN IP",
         "wifi": "Wi-Fi",
-        "wired": "Wired",
+        "wired": "Ethernet",
         "yes": "Yes"
       },
       "privacy": {
@@ -429,7 +429,10 @@
       "wifi": "Wi-Fi",
       "wifi-off": "Wi-Fi is off",
       "wifi-on": "Wi-Fi is on",
-      "wired-connection": "Wired connection"
+      "wired-connection": "Ethernet",
+      "ethernet": "Ethernet",
+      "ethernet-connected": "Connected",
+      "ethernet-available": "Not connected"
     },
     "notifications": {
       "clear-all": "Clear all notifications",
