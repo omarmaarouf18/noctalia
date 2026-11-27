@@ -73,6 +73,41 @@ namespace {
     INetworkService* m_svc;
   };
 
+  // Wired link: on while Ethernet carries the connection; click connects or drops the cable.
+  class EthernetShortcut final : public Shortcut {
+  public:
+    explicit EthernetShortcut(INetworkService* svc) : m_svc(svc) {}
+    std::string_view id() const override { return "ethernet"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.ethernet"); }
+    static constexpr std::string_view kIconOn = "ethernet";
+    static constexpr std::string_view kIconOff = "ethernet-off";
+    std::string_view iconOn() const override { return kIconOn; }
+    std::string_view iconOff() const override { return kIconOff; }
+    bool isToggle() const override { return true; }
+    bool active() const override {
+      if (m_svc == nullptr) {
+        return false;
+      }
+      const NetworkState& state = m_svc->state();
+      return state.kind == NetworkConnectivity::Wired && state.connected;
+    }
+    void onClick() override {
+      if (m_svc == nullptr) {
+        return;
+      }
+      if (active()) {
+        m_svc->disconnect();
+      } else if (!m_svc->activateWiredConnection()) {
+        // No saved wired profile (cable never used): show the network tab instead of doing nothing.
+        openTab("network");
+      }
+    }
+    void onRightClick() override { openTab("network"); }
+
+  private:
+    INetworkService* m_svc;
+  };
+
   class BluetoothShortcut final : public Shortcut {
   public:
     explicit BluetoothShortcut(BluetoothService* svc) : m_svc(svc) {}
@@ -498,6 +533,11 @@ namespace {
           .type = "wifi",
           .labelKey = "control-center.shortcuts.wifi",
           .icon = WifiShortcut::kIconOn,
+      }),
+      builtinShortcut<EthernetShortcut, &ShortcutServices::network>({
+          .type = "ethernet",
+          .labelKey = "control-center.shortcuts.ethernet",
+          .icon = EthernetShortcut::kIconOn,
       }),
       builtinShortcut<BluetoothShortcut, &ShortcutServices::bluetooth>({
           .type = "bluetooth",
