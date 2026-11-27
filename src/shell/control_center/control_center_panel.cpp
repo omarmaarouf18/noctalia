@@ -422,7 +422,23 @@ void ControlCenterPanel::onOpen(std::string_view context) {
   }
   const bool animateTabSwitch = !m_firstOpenAfterCreate;
   m_firstOpenAfterCreate = false;
-  applyTabScope(context);
+  if (context.find(',') == std::string_view::npos && !m_tabScope.empty()) {
+    // In-panel navigation (e.g. a Home card) while a scope is active. A tab inside
+    // the scope keeps it; a tab outside it switches to the complementary scope, so
+    // the panel shows that tab's own group instead of a stray tab in this one.
+    const TabId target = tabFromContext(context);
+    if (!std::ranges::contains(m_tabScope, target)) {
+      std::vector<TabId> complement;
+      for (const auto& meta : kTabs) {
+        if (meta.id != TabId::Home && isTabConfigVisible(meta.id) && !std::ranges::contains(m_tabScope, meta.id)) {
+          complement.push_back(meta.id);
+        }
+      }
+      m_tabScope = std::move(complement);
+    }
+  } else {
+    applyTabScope(context);
+  }
   syncTabVisibility();
   selectTab(tabFromContext(context), animateTabSwitch);
 }
