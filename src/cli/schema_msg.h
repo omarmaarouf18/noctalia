@@ -785,6 +785,16 @@ namespace noctalia::cli {
         {},
         false
     };
+    inline constexpr Command settingsOpenBuiltin{
+        "settings-open-builtin",
+        "Open the built-in settings window even when shell.settings_command points elsewhere",
+        {},
+        {},
+        {},
+        kMsgSettingsOpenPositionals,
+        {},
+        false
+    };
     inline constexpr Command settingsOpenPlugin{
         "settings-open-plugin",
         "Open the settings window at a plugin's settings (e.g. noctalia/notes)",
@@ -1048,6 +1058,7 @@ namespace noctalia::cli {
       msg::session,
       msg::settingsClose,
       msg::settingsOpen,
+      msg::settingsOpenBuiltin,
       msg::settingsOpenPlugin,
       msg::settingsOpenWidget,
       msg::settingsToggle,

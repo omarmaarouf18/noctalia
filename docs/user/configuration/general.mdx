@@ -13,7 +13,10 @@ These shell-wide settings live under `[shell]`, `[storage]` and `[accessibility]
 lang          = ""
 offline_mode  = false
 polkit_agent  = false
+settings_command = ""
 ```
+
+`settings_command` replaces the built-in settings window: when it is set, every "open settings" action (the control center and launcher buttons, bar gestures and `noctalia msg settings-open`) runs this shell command instead. `{page}` is replaced with the requested section, for example `settings_command = "hyprsettings --page {page}"`. Widget and plugin settings, and `noctalia msg settings-open-builtin`, still open the built-in window.
 
 ## Language and time
 

@@ -71,12 +71,16 @@ public:
   void setToggleSettingsWindowCallback(std::function<void(std::string)> callback);
   void setCloseDesktopWidgetsEditorCallback(std::function<void()> callback);
   void openSettingsWindow(std::string context = "");
+  /// Opens Noctalia's own settings window, ignoring shell.settings_command.
+  void openBuiltinSettingsWindow(std::string context = "");
   // Closes any open panel, then opens the settings window at the plugin's settings.
   // False when the settings window is unavailable, or the plugin is unknown, disabled, or
   // exposes no settings.
   [[nodiscard]] bool openPluginSettings(const std::string& pluginId);
   void closeSettingsWindow();
   void toggleSettingsWindow(std::string context = "");
+  /// Runs shell.settings_command if one is configured; returns false when the built-in window should open.
+  bool launchExternalSettings(std::string_view context);
   void setAttachedPanelGeometryCallback(
       std::function<void(wl_output*, std::string_view, std::optional<AttachedPanelGeometry>)> callback
   );
