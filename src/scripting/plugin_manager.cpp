@@ -1009,6 +1009,13 @@ namespace scripting {
   }
 
   void PluginManager::updateAutoUpdateScope(PluginAutoUpdateMode mode) {
+    // Nothing to keep current when no plugin is enabled: skip the git fetches that would
+    // otherwise run at every startup and every few hours. Browsing the catalog in Settings
+    // still refreshes it on demand.
+    if (m_config.config().plugins.enabled.empty()) {
+      kLog.debug("plugin auto-update skipped: no plugins enabled");
+      return;
+    }
     for (const auto& source : m_config.config().plugins.sources) {
       if (sourceInAutoUpdateScope(source, mode)) {
         updateSource(source);
