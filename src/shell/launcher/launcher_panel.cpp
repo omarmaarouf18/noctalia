@@ -3487,13 +3487,18 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
       m_config != nullptr && shell::dock::pinned_apps::containsEntry(m_config->config().shell.launcher.pinned, *match);
   const bool canPin = m_config != nullptr && !launcherPinned;
   const bool canUnpin = m_config != nullptr && launcherPinned;
+  const bool dockPinned =
+      m_config != nullptr && shell::dock::pinned_apps::containsEntry(m_config->config().dock.pinned, *match);
+  const bool canEditDock = m_config != nullptr && !match->id.empty();
 
   constexpr std::int32_t kActionOpen = -1;
   constexpr std::int32_t kActionPin = -2;
   constexpr std::int32_t kActionUnpin = -3;
+  constexpr std::int32_t kActionPinDock = -4;
+  constexpr std::int32_t kActionUnpinDock = -5;
 
   std::vector<ContextMenuControlEntry> entries;
-  entries.reserve(actionsCopy.size() + 2);
+  entries.reserve(actionsCopy.size() + 3);
   entries.push_back(
       ContextMenuControlEntry{
           .id = kActionOpen,
@@ -3536,6 +3541,17 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
         }
     );
   }
+  if (canEditDock) {
+    entries.push_back(
+        ContextMenuControlEntry{
+            .id = dockPinned ? kActionUnpinDock : kActionPinDock,
+            .label = i18n::tr(dockPinned ? "launcher.context-menu.unpin-from-dock" : "launcher.context-menu.pin-to-dock"),
+            .enabled = true,
+            .separator = false,
+            .hasSubmenu = false,
+        }
+    );
+  }
 
   const float scale = contentScale();
   constexpr float kMenuWidth = 240.0F;
@@ -3555,6 +3571,25 @@ bool LauncherPanel::openAppActionsMenu(std::size_t index, float anchorX, float a
   m_actionsMenu->setOnActivate([this, base, actionsCopy = std::move(actionsCopy),
                                 entryForPin = *match](const ContextMenuControlEntry& entry) {
     LauncherResult result = base;
+    if (entry.id == kActionPinDock || entry.id == kActionUnpinDock) {
+      if (m_config == nullptr || entryForPin.id.empty()) {
+        return;
+      }
+      // Writes the global dock list; per-monitor dock overrides keep their own pins.
+      std::vector<std::string> pinned = m_config->config().dock.pinned;
+      if (entry.id == kActionPinDock) {
+        if (shell::dock::pinned_apps::containsEntry(pinned, entryForPin)) {
+          return;
+        }
+        pinned.push_back(entryForPin.id);
+      } else {
+        shell::dock::pinned_apps::removeEntry(pinned, entryForPin);
+      }
+      if (m_config->setOverride({"dock", "pinned"}, std::move(pinned))) {
+        reapplyCurrentQuery();
+      }
+      return;
+    }
     if (entry.id == kActionPin) {
       if (m_config == nullptr
           || entryForPin.id.empty()
