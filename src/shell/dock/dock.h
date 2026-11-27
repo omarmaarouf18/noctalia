@@ -38,6 +38,7 @@ public:
 
   bool initialize(CompositorPlatform& platform, ConfigService* config, RenderContext* renderContext);
   void reload();
+  void updatePinnedInPlace();
   // Re-resolves item icons on the existing surfaces; never recreates the layer surface.
   void onIconThemeChanged();
   void show();

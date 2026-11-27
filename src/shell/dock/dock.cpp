@@ -222,6 +222,24 @@ namespace {
            });
   }
 
+  // True when two dock configs differ only in their pinned app lists.
+  bool onlyPinnedChanged(const DockConfig& a, const DockConfig& b) {
+    if (a == b) {
+      return false;
+    }
+    DockConfig x = a;
+    DockConfig y = b;
+    x.pinned.clear();
+    y.pinned.clear();
+    for (auto& o : x.monitorOverrides) {
+      o.pinned.reset();
+    }
+    for (auto& o : y.monitorOverrides) {
+      o.pinned.reset();
+    }
+    return x == y;
+  }
+
   std::vector<std::string> dockPinnedOverridePath(const shell::dock::DockInstance& instance) {
     if (instance.pinnedOverridden && !instance.monitorOverrideTable.empty()) {
       return {"dock", "monitor", instance.monitorOverrideTable, "pinned"};
@@ -248,6 +266,15 @@ bool Dock::initialize(CompositorPlatform& platform, ConfigService* config, Rende
         const auto& newShadow = m_config->config().shell.shadow;
         const auto newBarLayerStack = barLayerStackSignature(m_config->config());
         if (newCfg == m_lastDockConfig && newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack) {
+          return;
+        }
+        // Pinning or reordering only changes the item list: update the live docks in place.
+        // Recreating the surfaces would start them hidden and drop the pointer focus, so the
+        // dock vanished under the cursor right after a drag-to-reorder.
+        if (newShadow == m_lastShadow && newBarLayerStack == m_lastBarLayerStack
+            && onlyPinnedChanged(newCfg, m_lastDockConfig)) {
+          m_lastDockConfig = newCfg;
+          updatePinnedInPlace();
           return;
         }
         if (newBarLayerStack != m_lastBarLayerStack && newCfg == m_lastDockConfig && newShadow == m_lastShadow) {
@@ -303,6 +330,26 @@ void Dock::reload() {
     );
   }
   syncInstances();
+}
+
+void Dock::updatePinnedInPlace() {
+  const auto& cfg = m_config->config().dock;
+  for (auto& inst : m_instances) {
+    if (inst == nullptr) {
+      continue;
+    }
+    std::vector<std::string> pinned = cfg.pinned;
+    if (inst->pinnedOverridden) {
+      const auto it = std::ranges::find(cfg.monitorOverrides, inst->monitorOverrideTable, &DockMonitorOverride::tableName);
+      if (it != cfg.monitorOverrides.end() && it->pinned.has_value()) {
+        pinned = *it->pinned;
+      }
+    }
+    inst->config.pinned = std::move(pinned);
+    if (inst->surface != nullptr) {
+      inst->surface->requestUpdate();
+    }
+  }
 }
 
 void Dock::onIconThemeChanged() {
