@@ -115,6 +115,13 @@ namespace shell::dock {
       return;
     }
 
+    // While an icon is held for reordering, accept input on the whole surface so moving the
+    // pointer slightly off the row does not end the drag.
+    if (instance.drag.active || instance.drag.armed) {
+      instance.surface->setInputRegion({InputRect{0, 0, surfW, surfH}});
+      return;
+    }
+
     if (!dockUsesAnyAutoHide(cfg)) {
       instance.surface->setInputRegion(
           shell::dock::computeInputRegion(cfg, instance.panelGeometry, surfW, surfH, false, instance.fractionalScale)

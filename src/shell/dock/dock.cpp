@@ -36,6 +36,7 @@
 namespace {
 
   constexpr Logger kLog("dock");
+  constexpr auto kDragLeaveHideDelay = std::chrono::milliseconds{900};
 
   void assertDockInitialized(
       [[maybe_unused]] const CompositorPlatform* platform, [[maybe_unused]] const ConfigService* config,
@@ -469,6 +470,7 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
     m_hoveredInstance = it->second;
     shell::dock::DockInstance* const entered = m_hoveredInstance;
     entered->pointerInside = true;
+    entered->leaveHideTimer.stop();
     entered->inputDispatcher.pointerEnter(static_cast<float>(event.sx), static_cast<float>(event.sy), event.serial);
     // pointerEnter can re-enter the Wayland event loop (tooltip popup creation),
     // which may clear or change m_hoveredInstance before we dereference it.
@@ -494,16 +496,28 @@ bool Dock::onPointerEvent(const PointerEvent& event) {
   }
   case PointerEvent::Type::Leave: {
     if (m_hoveredInstance != nullptr) {
-      m_hoveredInstance->revealTimer.stop();
-      if (m_hoveredInstance->drag.active || m_hoveredInstance->drag.armed) {
-        endDrag(*m_hoveredInstance, false);
+      shell::dock::DockInstance* const left = m_hoveredInstance;
+      left->revealTimer.stop();
+      // A reorder that overshoots the dock drops the icon where the gap was shown instead of
+      // cancelling, and the dock stays up for a moment so the result is visible.
+      const bool wasDragging = left->drag.active;
+      if (left->drag.active || left->drag.armed) {
+        endDrag(*left, wasDragging);
       }
-      clearHoverZoomPointer(*m_hoveredInstance);
-      m_hoveredInstance->pointerInside = false;
-      m_hoveredInstance->inputDispatcher.pointerLeave();
+      clearHoverZoomPointer(*left);
+      left->pointerInside = false;
+      left->inputDispatcher.pointerLeave();
 
-      if (dockPointerHideAllowed(m_hoveredInstance->config, *m_hoveredInstance) && m_popupOwnerInstance == nullptr) {
-        shell::dock::startHideFadeOut(*m_hoveredInstance);
+      if (dockPointerHideAllowed(left->config, *left) && m_popupOwnerInstance == nullptr) {
+        if (wasDragging) {
+          left->leaveHideTimer.start(kDragLeaveHideDelay, [this, left] {
+            if (!left->pointerInside && m_popupOwnerInstance == nullptr && dockPointerHideAllowed(left->config, *left)) {
+              shell::dock::startHideFadeOut(*left);
+            }
+          });
+        } else {
+          shell::dock::startHideFadeOut(*left);
+        }
       }
       m_hoveredInstance = nullptr;
     }
@@ -970,6 +984,7 @@ void Dock::beginDrag(shell::dock::DockInstance& instance, std::size_t index, flo
 
   shell::dock::dismissDockTooltip();
   shell::dock::applyDragVisuals(instance, cfg);
+  shell::dock::syncDockAutoHideInputRegion(instance, cfg);
   if (instance.surface != nullptr) {
     instance.surface->requestRedraw();
   }
@@ -1004,6 +1019,7 @@ void Dock::endDrag(shell::dock::DockInstance& instance, bool commit) {
   const std::size_t sourceIndex = instance.drag.sourceIndex;
   const std::size_t targetIndex = instance.drag.targetIndex;
   instance.drag = {};
+  shell::dock::syncDockAutoHideInputRegion(instance, instance.config);
 
   if (wasActive || wasArmed) {
     instance.suppressItemClick = true;

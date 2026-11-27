@@ -76,6 +76,9 @@ namespace shell::dock {
     float hideOpacity = 0.0F;
     AnimationManager::Id hideAnimId = 0;
     Timer revealTimer;
+    // Grace period before auto-hiding after the pointer slips out mid-drag, so a reorder that
+    // overshoots the dock does not make it vanish under the cursor.
+    Timer leaveHideTimer;
     // smart_auto_hide: active workspace empty (or overview open) — keep the dock visible.
     bool smartAutoHidePinnedVisible = false;
     Signal<>::ScopedConnection paletteConn;
@@ -115,6 +118,7 @@ namespace shell::dock {
   void applyPanelPalette(DockInstance& instance, const DockConfig& cfg);
   void syncDockSlideLayerTransform(DockInstance& instance, const DockConfig& cfg);
   void applyDockCompositorBlur(DockInstance& instance, const DockConfig& cfg);
+  void syncDockAutoHideInputRegion(DockInstance& instance, const DockConfig& cfg);
   void startHideFadeOut(DockInstance& instance);
   void revealAutoHideDock(DockInstance& instance);
 
