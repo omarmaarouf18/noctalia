@@ -287,7 +287,8 @@ namespace {
   ) {
     const auto* action = instance.deadZoneBindings.find(gesture);
     if (action == nullptr) {
-      return false;
+      // `right = "none"` means "do nothing", not "fall back to opening the control center".
+      return instance.deadZoneBindings.explicitlyUnbound(gesture);
     }
 
     if (action->kind == noctalia::bar::WidgetAction::Kind::Ipc && noctalia::bar::isAnchoredPanelVerb(action->verb)) {

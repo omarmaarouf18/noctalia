@@ -138,6 +138,11 @@ namespace noctalia::bar {
     return &*action;
   }
 
+  bool WidgetActionBindings::explicitlyUnbound(Gesture gesture) const noexcept {
+    const auto& action = m_actions[static_cast<std::size_t>(gesture)];
+    return action.has_value() && !action->isBound();
+  }
+
   bool WidgetActionBindings::empty() const noexcept { return boundGestures().empty(); }
 
   GestureMask WidgetActionBindings::boundGestures() const noexcept {
