@@ -746,6 +746,7 @@ void Dock::createInstance(const WaylandOutput& output) {
   instance->outputLogicalWidth = output.effectiveLogicalWidth();
   instance->outputLogicalHeight = output.effectiveLogicalHeight();
   instance->config = cfg;
+  instance->baseIconSize = cfg.iconSize;
   if (const auto* override = matchingDockMonitorOverride(baseConfig, output); override != nullptr) {
     instance->monitorOverrideTable = override->tableName;
     instance->pinnedOverridden = override->pinned.has_value();
@@ -859,6 +860,18 @@ void Dock::rebuildItems(shell::dock::DockInstance& instance) {
   assertDockCoreInitialized(m_platform, m_config);
   if (m_renderContext == nullptr) {
     return;
+  }
+
+  if (instance.baseIconSize > 0) {
+    const bool vertical = instance.config.position == DockEdge::Left || instance.config.position == DockEdge::Right;
+    const std::int32_t outputMain = vertical ? instance.outputLogicalHeight : instance.outputLogicalWidth;
+    // Leave room for the dock margins and a small gutter for shadow bleed.
+    constexpr std::int32_t kFitGutter = 32;
+    const std::int32_t availableMain = outputMain - instance.config.marginEnds * 2 - kFitGutter;
+    const std::size_t itemCount =
+        instance.snapshot.items.size() + shell::dock::dockLauncherButtonCount(instance.config);
+    instance.config.iconSize =
+        shell::dock::dockFittedIconSize(instance.config, instance.baseIconSize, itemCount, availableMain);
   }
 
   shell::dock::rebuildItems(

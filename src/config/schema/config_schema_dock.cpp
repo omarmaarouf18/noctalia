@@ -88,6 +88,7 @@ namespace noctalia::config::schema {
         enumField(&DockConfig::position, "position", kDockEdges),
         field(&DockConfig::activeMonitorOnly, "active_monitor_only"),
         field(&DockConfig::iconSize, "icon_size", kDockIconSizeRange),
+        field(&DockConfig::shrinkToFit, "shrink_to_fit"),
         field(&DockConfig::iconShadow, "icon_shadow"),
         field(&DockConfig::iconSaturation, "icon_saturation", kUnitRange),
         field(&DockConfig::colorizeIcons, "colorize_icons"),

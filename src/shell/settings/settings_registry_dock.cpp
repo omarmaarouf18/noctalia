@@ -150,6 +150,11 @@ namespace settings::registry {
           sliderFor(dock.iconSize, noctalia::config::schema::kDockIconSizeRange, true), "apps"
       ));
       entries.push_back(makeEntry(
+          SettingsSection::Dock, "layout", tr("settings.schema.dock.shrink-to-fit.label"),
+          tr("settings.schema.dock.shrink-to-fit.description"), path("shrink_to_fit"),
+          ToggleSetting{dock.shrinkToFit}, "fit overflow scroll smaller icons"
+      ));
+      entries.push_back(makeEntry(
           SettingsSection::Dock, "layout", tr("settings.schema.shared.main-axis-padding.label"),
           tr("settings.schema.dock.main-axis-padding.description"), path("main_axis_padding"),
           sliderFor(dock.mainAxisPadding, noctalia::config::schema::kDockPaddingRange, true), "inset"

@@ -43,6 +43,11 @@ namespace shell::dock {
   void shiftAlongEdge(DockEdge edge, float& x, float& y, float amount);
   std::int32_t dockContentSize(const DockConfig& cfg, std::size_t itemCount);
   std::int32_t dockThickness(const DockConfig& cfg);
+  // Icon size that fits itemCount items in availableMain logical px, never above baseIconSize.
+  // Returns baseIconSize when shrink_to_fit is off or the items already fit.
+  std::int32_t dockFittedIconSize(
+      const DockConfig& cfg, std::int32_t baseIconSize, std::size_t itemCount, std::int32_t availableMain
+  );
   // Extra cross-axis surface padding so magnified icons (and badges) are not clipped.
   std::int32_t dockHoverZoomCrossPad(const DockConfig& cfg);
   // Extra main-axis end padding for magnified icon/badge overhang past the pill ends.

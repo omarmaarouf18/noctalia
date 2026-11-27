@@ -2404,6 +2404,10 @@
           "description": "Size of dock icons in pixels",
           "label": "Icon Size"
         },
+        "shrink-to-fit": {
+          "description": "Shrink icons when there are too many to fit on one row, instead of scrolling",
+          "label": "Shrink to Fit"
+        },
         "inactive-icon-opacity": {
           "description": "Opacity of unfocused dock icons",
           "label": "Inactive Icon Opacity"
