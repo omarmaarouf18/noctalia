@@ -32,8 +32,17 @@ public:
 
 private:
   void handleEvent(std::string_view event, std::string_view data) override;
+  // Reads the main keyboard's name, active layout and layout count from `hyprctl devices`.
+  struct MainKeyboard {
+    std::string name;
+    std::string keymap;
+    int index = 0;
+    int count = 1;
+  };
+  std::optional<MainKeyboard> readMainKeyboard() const;
 
-  std::string m_currentLayoutName;
-  std::string m_mainKeyboardName;
+  // Mutable: filled lazily from const queries the first time they need it.
+  mutable std::string m_currentLayoutName;
+  mutable std::string m_mainKeyboardName;
   ChangeCallback m_changeCallback;
 };
