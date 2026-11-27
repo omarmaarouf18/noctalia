@@ -189,6 +189,29 @@ namespace shell::dock {
 
   std::int32_t dockThickness(const DockConfig& cfg) { return cfg.iconSize + kCellPad * 2 + cfg.crossAxisPadding * 2; }
 
+  std::int32_t dockFittedIconSize(
+      const DockConfig& cfg, std::int32_t baseIconSize, std::size_t itemCount, std::int32_t availableMain
+  ) {
+    if (!cfg.shrinkToFit || itemCount == 0 || availableMain <= 0) {
+      return baseIconSize;
+    }
+    constexpr std::int32_t kMinFittedIconSize = 16;
+    DockConfig probe = cfg;
+    probe.iconSize = baseIconSize;
+    const auto fits = [&](std::int32_t iconSize) {
+      probe.iconSize = iconSize;
+      return dockContentSize(probe, itemCount) + dockHoverZoomMainPad(probe) * 2 <= availableMain;
+    };
+    if (fits(baseIconSize)) {
+      return baseIconSize;
+    }
+    std::int32_t size = baseIconSize;
+    while (size > kMinFittedIconSize && !fits(size)) {
+      --size;
+    }
+    return size;
+  }
+
   std::int32_t dockHoverZoomCrossPad(const DockConfig& cfg) {
     const float peak = dockHoverZoomPeakScale(cfg);
     if (peak <= 1.0F) {

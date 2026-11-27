@@ -36,6 +36,7 @@ namespace shell::dock {
     std::int32_t outputLogicalWidth = 0;
     std::int32_t outputLogicalHeight = 0;
     DockConfig config;
+    std::int32_t baseIconSize = 0; // configured icon size; config.iconSize may be shrunk to fit
     std::string monitorOverrideTable;
     bool pinnedOverridden = false;
     std::vector<std::string> lastPinnedConfig;

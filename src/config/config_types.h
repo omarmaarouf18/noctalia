@@ -756,6 +756,7 @@ struct DockConfig {
   bool activeMonitorOnly = false; // render only on preferred active output
   bool iconShadow = false;
   std::int32_t iconSize = 48;        // icon size in pixels (before ui_scale)
+  bool shrinkToFit = false;          // shrink icons so every item fits on one row instead of scrolling
   std::int32_t mainAxisPadding = 16; // inner padding along the icon row (main axis)
   std::int32_t crossAxisPadding = 8; // inner padding perpendicular to the icon row
   std::int32_t itemSpacing = 6;      // gap between items
