@@ -36,6 +36,7 @@
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <format>
@@ -570,6 +571,35 @@ void PanelManager::setPanelOpenedCallback(std::function<void()> callback) {
 
 void PanelManager::setAttachedPanelAvailabilityCallback(std::function<bool(wl_output*, std::string_view)> callback) {
   m_attachedPanelAvailabilityCallback = std::move(callback);
+}
+
+void PanelManager::setBarWidgetActivator(std::function<bool(wl_output*, std::string_view)> callback) {
+  m_barWidgetActivator = std::move(callback);
+}
+
+void PanelManager::openControlCenterSection(std::string_view tab) {
+  static constexpr std::array<std::pair<std::string_view, std::string_view>, 8> kWidgetForTab = {{
+      {"media", "media"},
+      {"calendar", "clock"},
+      {"weather", "clock"},
+      {"notifications", "notifications"},
+      {"network", "network"},
+      {"bluetooth", "bluetooth"},
+      {"audio", "volume"},
+      {"power", "battery"},
+  }};
+  const auto it = std::ranges::find(kWidgetForTab, tab, &std::pair<std::string_view, std::string_view>::first);
+  if (it == kWidgetForTab.end() || !m_barWidgetActivator) {
+    togglePanel("control-center", PanelOpenRequest{.context = tab});
+    return;
+  }
+  // Called from inside the open panel's click handler, and reopening destroys that panel:
+  // run it after the handler returns.
+  DeferredCall::callLater([this, tab = std::string(tab), widget = it->second, output = m_output] {
+    if (!m_barWidgetActivator(output, widget)) {
+      togglePanel("control-center", PanelOpenRequest{.context = tab});
+    }
+  });
 }
 
 void PanelManager::setBarConfigProvider(

@@ -106,7 +106,7 @@ namespace {
   }
 
   void openControlCenterTab(std::string_view tab) {
-    PanelManager::instance().togglePanel("control-center", PanelOpenRequest{.context = tab});
+    PanelManager::instance().openControlCenterSection(tab);
   }
 
   std::string formatShellTime(const ConfigService* config) {

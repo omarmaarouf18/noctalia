@@ -116,6 +116,9 @@ public:
   void setLabelFontFamily(std::string family) noexcept { m_labelFontFamily = std::move(family); }
   const std::string& labelFontFamily() const noexcept { return m_labelFontFamily; }
   void setConfigName(std::string name) { m_configName = std::move(name); }
+  // Runs the left-click action from outside the bar (a control-center card), anchored at this
+  // widget so its panel opens where a real click would put it.
+  bool activatePrimary();
   std::string_view configName() const noexcept { return m_configName; }
   void setAnchor(bool anchor) noexcept { m_anchor = anchor; }
   bool isAnchor() const noexcept { return m_anchor; }

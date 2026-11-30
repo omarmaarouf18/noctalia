@@ -94,6 +94,11 @@ public:
   void setPanelClosedCallback(std::function<void()> callback);
   void setPanelOpenedCallback(std::function<void()> callback);
   void setAttachedPanelAvailabilityCallback(std::function<bool(wl_output*, std::string_view)> callback);
+  // Runs a bar widget's click action as if it was clicked (output first, else any bar).
+  void setBarWidgetActivator(std::function<bool(wl_output*, std::string_view)> callback);
+  // Opens a control-center section the way its bar widget does (the media card opens the
+  // middle media menu, the network card the network menu...). Falls back to the open panel.
+  void openControlCenterSection(std::string_view tab);
   void setBarConfigProvider(std::function<std::optional<BarConfig>(wl_output*, std::string_view)> provider);
   void setAttachedPanelStateCallback(std::function<void(wl_output*, std::string_view, bool)> callback);
   void setAttachedPanelBarSettledCallback(std::function<bool(wl_output*, std::string_view)> callback);
@@ -243,6 +248,7 @@ private:
   std::function<void()> m_panelClosedCallback;
   std::function<void()> m_panelOpenedCallback;
   std::function<bool(wl_output*, std::string_view)> m_attachedPanelAvailabilityCallback;
+  std::function<bool(wl_output*, std::string_view)> m_barWidgetActivator;
   std::function<std::optional<BarConfig>(wl_output*, std::string_view)> m_barConfigProvider;
   std::function<void(wl_output*, std::string_view, bool)> m_attachedPanelStateCallback;
   std::function<bool(wl_output*, std::string_view)> m_attachedPanelBarSettledCallback;

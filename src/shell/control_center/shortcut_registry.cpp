@@ -31,7 +31,7 @@
 
 namespace {
   void openTab(std::string_view tab) {
-    PanelManager::instance().togglePanel("control-center", PanelOpenRequest{.context = tab});
+    PanelManager::instance().openControlCenterSection(tab);
   }
 
   // ── Toggle shortcuts ────────────────────────────────────────────────────────

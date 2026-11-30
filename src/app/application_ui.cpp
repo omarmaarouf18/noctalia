@@ -979,6 +979,9 @@ void Application::initBarDockAndLayout() {
   m_panelManager.setAttachedPanelAvailabilityCallback([this](wl_output* output, std::string_view barName) {
     return m_bar.canAttachPanelToBar(output, barName);
   });
+  m_panelManager.setBarWidgetActivator([this](wl_output* output, std::string_view widgetName) {
+    return m_bar.activateWidget(output, widgetName);
+  });
   m_panelManager.setBarConfigProvider([this](wl_output* output, std::string_view barName) {
     return m_bar.configForBar(output, barName);
   });
