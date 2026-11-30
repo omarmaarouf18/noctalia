@@ -673,7 +673,7 @@ void WindowSwitcher::registerIpc(IpcService& ipc) {
     std::optional<WindowSwitcherScope> scope;
     bool reverse = false;
     for (const std::string& word : words) {
-      if (word == "close" || word == "hide" || word == "hold") {
+      if (word == "close" || word == "hide" || word == "hold" || word == "close-window") {
         if (!action.empty()) {
           return "error: duplicate window-switcher action\n";
         }
@@ -697,6 +697,15 @@ void WindowSwitcher::registerIpc(IpcService& ipc) {
       if (m_active) {
         hide();
       }
+      return "ok\n";
+    }
+    // Closes the window picked in the open switcher. "inactive" lets a close-window keybind
+    // fall back to closing the focused window when the switcher isn't up.
+    if (action == "close-window") {
+      if (!m_active || m_windows.empty()) {
+        return "inactive\n";
+      }
+      closeWindowAt(m_selectedIndex);
       return "ok\n";
     }
     if (m_platform == nullptr) {
@@ -1625,6 +1634,16 @@ bool WindowSwitcher::onKeyboardEvent(const KeyboardEvent& event) {
   if (matchesAction(KeybindAction::Validate)) {
     activateSelected();
     hide();
+    return true;
+  }
+
+  // Delete, Ctrl+W or Super+C close the picked window and keep the switcher open.
+  const bool ctrlW = (event.sym == XKB_KEY_w || event.sym == XKB_KEY_W) && (normalizedModifiers & KeyMod::Ctrl) != 0;
+  const bool superC = (event.sym == XKB_KEY_c || event.sym == XKB_KEY_C) && (event.modifiers & KeyMod::Super) != 0;
+  if ((KeySymbol::isDelete(event.sym) && normalizedModifiers == 0) || ctrlW || superC) {
+    if (!m_windows.empty()) {
+      closeWindowAt(m_selectedIndex);
+    }
     return true;
   }
 
