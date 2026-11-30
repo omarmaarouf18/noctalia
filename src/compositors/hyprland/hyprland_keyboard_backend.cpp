@@ -102,21 +102,37 @@ void HyprlandKeyboardBackend::handleEvent(std::string_view event, std::string_vi
     return;
   }
 
-  // Show the layout of the keyboard you type on ("main" in hyprctl devices). Other devices
-  // (power buttons, hotkey devices, virtual keyboards) also report layouts and would make the
-  // bar lie, so read the main keyboard's state rather than trusting whichever event came last.
-  if (const auto main = readMainKeyboard(); main.has_value()) {
-    m_mainKeyboardName = main->name;
-    if (!main->keymap.empty()) {
-      m_currentLayoutName = main->keymap;
+  const std::string_view keyboardName = data.substr(0, comma);
+  const std::string_view layoutName = data.substr(comma + 1);
+
+  // The event's keyboard is the one that just switched (Alt+Shift switches only the keyboard
+  // it was typed on). Bring every other keyboard to the same layout, so the bar, the shortcut
+  // and what you type always agree whichever keyboard device the laptop reports as "main".
+  const auto json = m_runtime.requestJson("j/devices");
+  if (json.has_value() && json->contains("keyboards") && (*json)["keyboards"].is_array()) {
+    const auto& keyboards = (*json)["keyboards"];
+    const nlohmann::json* source = nullptr;
+    for (const auto& kb : keyboards) {
+      if (kb.value("name", std::string{}) == keyboardName) {
+        source = &kb;
+        break;
+      }
+    }
+    if (source != nullptr) {
+      const int index = source->value("active_layout_index", 0);
+      const std::string layouts = source->value("layout", std::string{});
+      const bool drifted = std::ranges::any_of(keyboards, [&](const nlohmann::json& kb) {
+        return kb.value("layout", std::string{}) == layouts && kb.value("active_layout_index", 0) != index;
+      });
+      if (drifted) {
+        (void)m_runtime.request("switchxkblayout all " + std::to_string(index));
+      }
+      m_mainKeyboardName = std::string(keyboardName);
+      const std::string keymap = source->value("active_keymap", std::string{});
+      m_currentLayoutName = keymap.empty() ? std::string(layoutName) : keymap;
       notifyChanged();
       return;
     }
-  }
-  const std::string_view keyboardName = data.substr(0, comma);
-  const std::string_view layoutName = data.substr(comma + 1);
-  if (!m_mainKeyboardName.empty() && keyboardName != m_mainKeyboardName) {
-    return;
   }
 
   m_currentLayoutName = std::string(layoutName);
