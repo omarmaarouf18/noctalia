@@ -1241,6 +1241,9 @@ struct ShellConfig {
     bool arrangeFreely = false;
     // Roomier grid like GNOME: bigger icons, and the simple layout uses `width` and a taller panel.
     bool largeIcons = false;
+    // GNOME's app grid: the launcher covers the screen over a dimmed, blurred desktop, with the
+    // search on top and the grid centered. A click on the empty area closes it.
+    bool overview = false;
     std::vector<std::string> order;
     bool showAppActions = false;
     bool trackUsage = true;

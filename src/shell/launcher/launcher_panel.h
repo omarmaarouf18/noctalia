@@ -69,6 +69,9 @@ public:
   InputArea* initialFocusArea() const override;
   bool handleGlobalKey(std::uint32_t sym, std::uint32_t modifiers, bool pressed, bool preedit, bool repeat) override;
   PanelPlacement panelPlacement() const noexcept override;
+  bool fillsWidth() const noexcept override { return overviewMode(); }
+  bool fillsHeight() const noexcept override { return overviewMode(); }
+  std::optional<float> detachedBackgroundOpacityOverride() const noexcept override;
   bool ignorePointerEvent() const override;
 
 private:
@@ -156,6 +159,7 @@ private:
   void showProviderOverview();
   void showSessionActions();
   bool usesBrowserLayout() const;
+  bool overviewMode() const noexcept;
 
   std::vector<std::unique_ptr<LauncherProvider>> m_providers;
   std::vector<LauncherResult> m_results;
@@ -164,6 +168,8 @@ private:
   IconResolver m_iconResolver;
 
   Flex* m_container = nullptr;
+  // Overview mode: the empty area around the centered content; a click there closes.
+  InputArea* m_overviewBackdrop = nullptr;
   Input* m_input = nullptr;
   Segmented* m_categoryFilter = nullptr;
   Flex* m_body = nullptr;
