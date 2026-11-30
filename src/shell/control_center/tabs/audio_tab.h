@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class ConfigService;
@@ -118,6 +119,8 @@ private:
   DeviceVolumeCardState m_inputDeviceVolume;
   std::unique_ptr<ContextMenuPopup> m_deviceMenuPopup;
   DeviceVolumeCardState* m_openDeviceMenuCard = nullptr;
+  // Ports offered by the open device menu: (node id, port name), indexed by menu id - base.
+  std::vector<std::pair<std::uint32_t, std::string>> m_menuPortChoices;
   std::uint32_t m_openProgramRoutingMenuStreamId = 0;
 
   float m_lastOutputWidth = -1.0F;

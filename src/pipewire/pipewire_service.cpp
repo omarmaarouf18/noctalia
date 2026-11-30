@@ -10,6 +10,7 @@
 #include "pipewire/pipewire_error.h"
 #include "pipewire/privacy_capture_classification.h"
 #include "pipewire/wireplumber_mixer.h"
+#include "system/process.h"
 #include "system/v4l2_camera.h"
 #include "util/string_utils.h"
 
@@ -1239,8 +1240,8 @@ void PipeWireService::onRegistryGlobal(std::uint32_t id, const char* type, std::
         stored.listener = new spa_hook{};
         spa_zero(*stored.listener);
         pw_device_add_listener(proxy, stored.listener, &kDeviceEvents, &stored);
-        std::uint32_t params[] = {SPA_PARAM_Route};
-        pw_device_subscribe_params(proxy, params, 1);
+        std::uint32_t params[] = {SPA_PARAM_Route, SPA_PARAM_EnumRoute};
+        pw_device_subscribe_params(proxy, params, 2);
       }
     }
     return;
@@ -1734,6 +1735,10 @@ void PipeWireService::onDeviceInfo(std::uint32_t id, const pw_device_info* info)
       if (info->params[i].id == SPA_PARAM_Route && (info->params[i].flags & SPA_PARAM_INFO_READ) != 0) {
         pw_device_enum_params(it->second.proxy, 0, SPA_PARAM_Route, 0, UINT32_MAX, nullptr);
       }
+      if (info->params[i].id == SPA_PARAM_EnumRoute && (info->params[i].flags & SPA_PARAM_INFO_READ) != 0) {
+        it->second.ports.clear();
+        pw_device_enum_params(it->second.proxy, 0, SPA_PARAM_EnumRoute, 0, UINT32_MAX, nullptr);
+      }
     }
   }
 }
@@ -1741,6 +1746,10 @@ void PipeWireService::onDeviceInfo(std::uint32_t id, const pw_device_info* info)
 void PipeWireService::onDeviceParam(
     std::uint32_t id, std::uint32_t paramId, std::uint32_t index, std::uint32_t, const spa_pod* param
 ) {
+  if (paramId == SPA_PARAM_EnumRoute && param != nullptr) {
+    onDevicePort(id, param);
+    return;
+  }
   if (paramId != SPA_PARAM_Route || param == nullptr) {
     return;
   }
@@ -1800,6 +1809,96 @@ void PipeWireService::onDeviceParam(
     }
   }
   rebuildState();
+}
+
+void PipeWireService::onDevicePort(std::uint32_t id, const spa_pod* param) {
+  auto it = m_devices.find(id);
+  if (it == m_devices.end()) {
+    return;
+  }
+  std::int32_t index = -1;
+  std::uint32_t direction = 0;
+  const char* name = nullptr;
+  const char* description = nullptr;
+  if (spa_pod_parse_object(
+          param, SPA_TYPE_OBJECT_ParamRoute, nullptr, SPA_PARAM_ROUTE_index, SPA_POD_Int(&index),
+          SPA_PARAM_ROUTE_direction, SPA_POD_Id(&direction), SPA_PARAM_ROUTE_name, SPA_POD_String(&name),
+          SPA_PARAM_ROUTE_description, SPA_POD_OPT_String(&description)
+      )
+      < 0
+      || name == nullptr) {
+    return;
+  }
+  DevicePortData port;
+  port.index = index;
+  port.direction = direction;
+  port.name = name;
+  port.description = description != nullptr ? description : name;
+  if (const spa_pod_prop* p = spa_pod_find_prop(param, nullptr, SPA_PARAM_ROUTE_available); p != nullptr) {
+    spa_pod_get_id(&p->value, &port.available);
+  }
+  if (const spa_pod_prop* p = spa_pod_find_prop(param, nullptr, SPA_PARAM_ROUTE_devices); p != nullptr) {
+    std::array<std::int32_t, 32> values{};
+    const std::uint32_t n = spa_pod_copy_array(&p->value, SPA_TYPE_Int, values.data(), values.size());
+    port.devices.assign(values.begin(), values.begin() + n);
+  }
+  auto& ports = it->second.ports;
+  if (auto found = std::ranges::find(ports, port.index, &DevicePortData::index); found != ports.end()) {
+    *found = std::move(port);
+  } else {
+    ports.push_back(std::move(port));
+  }
+}
+
+std::vector<AudioPort> PipeWireService::nodePorts(std::uint32_t nodeId) const {
+  std::vector<AudioPort> out;
+  const auto nodeIt = m_nodes.find(nodeId);
+  if (nodeIt == m_nodes.end() || nodeIt->second == nullptr) {
+    return out;
+  }
+  const NodeData& node = *nodeIt->second;
+  const auto devIt = m_devices.find(node.deviceId);
+  if (devIt == m_devices.end()) {
+    return out;
+  }
+  const bool isSource = node.mediaClass.starts_with("Audio/Source");
+  const std::uint32_t direction = isSource ? SPA_DIRECTION_INPUT : SPA_DIRECTION_OUTPUT;
+  std::int32_t activeIndex = -1;
+  for (const auto& route : devIt->second.routes) {
+    if (route.direction == direction && route.device == node.profileDevice) {
+      activeIndex = route.index;
+    }
+  }
+  for (const auto& port : devIt->second.ports) {
+    if (port.direction != direction) {
+      continue;
+    }
+    if (!port.devices.empty() && node.profileDevice >= 0
+        && std::ranges::find(port.devices, node.profileDevice) == port.devices.end()) {
+      continue;
+    }
+    out.push_back(AudioPort{
+        .name = port.name,
+        .description = port.description,
+        .available = port.available != SPA_PARAM_AVAILABILITY_no,
+        .active = port.index == activeIndex,
+    });
+  }
+  if (out.size() < 2) {
+    out.clear();
+  }
+  return out;
+}
+
+void PipeWireService::setNodePort(std::uint32_t nodeId, const std::string& portName) {
+  const auto nodeIt = m_nodes.find(nodeId);
+  if (nodeIt == m_nodes.end() || nodeIt->second == nullptr || portName.empty()) {
+    return;
+  }
+  const NodeData& node = *nodeIt->second;
+  const bool isSource = node.mediaClass.starts_with("Audio/Source");
+  const std::vector<std::string> args{"pactl", isSource ? "set-source-port" : "set-sink-port", node.name, portName};
+  (void)process::runAsync(args);
 }
 
 void PipeWireService::parseDefaultNodes(const spa_dict* props) {

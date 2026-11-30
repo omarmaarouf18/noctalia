@@ -782,6 +782,9 @@ namespace {
     return out;
   }
 
+  // Menu ids at or above this pick a port from AudioTab::m_menuPortChoices; below it, a node id.
+  constexpr std::uint32_t kPortChoiceIdBase = 0x40000000U;
+
   struct DeviceMenuItem {
     std::uint32_t id = 0;
     std::string label;
@@ -1474,15 +1477,34 @@ void AudioTab::openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel
   const AudioState& state = m_audio->state();
 
   const std::uint32_t defaultDeviceId = menu.defaultDeviceId(state);
-  auto items = availableDevices(menu.devices(state), defaultDeviceId)
-      | std::views::transform([&](const AudioNode& node) {
-                 return DeviceMenuItem{
-                     .id = node.id,
-                     .label = audioDeviceLabel(node),
-                     .selected = node.id == defaultDeviceId,
-                 };
-               })
-      | std::ranges::to<std::vector>();
+  // A card with several ports (internal mic / headset mic, speakers / headphones) lists each port,
+  // like GNOME does; picking one makes the device default and switches it to that port.
+  m_menuPortChoices.clear();
+  std::vector<DeviceMenuItem> items;
+  for (const AudioNode& node : availableDevices(menu.devices(state), defaultDeviceId)) {
+    const std::string deviceLabel = audioDeviceLabel(node);
+    const auto ports = m_audio->nodePorts(node.id);
+    bool listed = false;
+    for (const AudioPort& port : ports) {
+      if (!port.available && !port.active) {
+        continue;
+      }
+      items.push_back(DeviceMenuItem{
+          .id = kPortChoiceIdBase + static_cast<std::uint32_t>(m_menuPortChoices.size()),
+          .label = deviceLabel + " " + port.description,
+          .selected = node.id == defaultDeviceId && port.active,
+      });
+      m_menuPortChoices.emplace_back(node.id, port.name);
+      listed = true;
+    }
+    if (!listed) {
+      items.push_back(DeviceMenuItem{
+          .id = node.id,
+          .label = deviceLabel,
+          .selected = node.id == defaultDeviceId,
+      });
+    }
+  }
   auto entries = buildDeviceMenuEntries(std::move(items));
 
   if (card.menuAnchor == nullptr) {
@@ -1515,6 +1537,12 @@ void AudioTab::openDeviceMenu(DeviceVolumeCardState& card, const DeviceMenuModel
       return;
     }
     const auto id = static_cast<std::uint32_t>(std::max<std::int32_t>(0, entry.id));
+    if (id >= kPortChoiceIdBase && id - kPortChoiceIdBase < m_menuPortChoices.size()) {
+      const auto& [nodeId, portName] = m_menuPortChoices[id - kPortChoiceIdBase];
+      activate(nodeId);
+      m_audio->setNodePort(nodeId, portName);
+      return;
+    }
     activate(id);
   });
 
