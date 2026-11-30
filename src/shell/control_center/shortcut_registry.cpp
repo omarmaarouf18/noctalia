@@ -2,6 +2,7 @@
 
 #include "compositors/compositor_platform.h"
 #include "config/config_service.h"
+#include "core/deferred_call.h"
 #include "dbus/bluetooth/bluetooth_service.h"
 #include "dbus/mpris/mpris_service.h"
 #include "dbus/network/inetwork_service.h"
@@ -19,6 +20,7 @@
 #include "shell/keyboard_layout_label.h"
 #include "shell/panel/panel_manager.h"
 #include "system/gamma_service.h"
+#include "system/process.h"
 #include "system/weather_service.h"
 #include "theme/theme_service.h"
 #include "util/string_utils.h"
@@ -26,6 +28,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <format>
 #include <optional>
 #include <ranges>
@@ -374,6 +379,78 @@ namespace {
     void onRightClick() override { openTab("monitor"); }
   };
 
+  // GPU tile (supergfxd laptops): shows the configured graphics mode and opens the
+  // Graphics Mode window, which switches it and offers the restart or log out it needs.
+  class GpuModeShortcut final : public Shortcut {
+  public:
+    std::string_view id() const override { return "gpu_mode"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.gpu-mode"); }
+    std::string displayLabel() const override {
+      const std::string mode = configuredMode();
+      if (mode.empty()) {
+        return defaultLabel();
+      }
+      return std::format("{} · {}", defaultLabel(), modeLabel(mode));
+    }
+    static constexpr std::string_view kIcon = "cpu";
+    std::string_view iconOn() const override { return kIcon; }
+    std::string_view iconOff() const override { return kIcon; }
+    void onClick() override { open(); }
+    void onRightClick() override { open(); }
+
+    static constexpr const char* kConfigPath = "/etc/supergfxd.conf";
+
+  private:
+    static void open() {
+      (void)process::runAsync({"hyprsettings", "--gpu-dialog"});
+      DeferredCall::callLater([] { PanelManager::instance().closePanel(); });
+    }
+
+    static std::string modeLabel(std::string_view mode) {
+      if (mode == "AsusMuxDgpu") {
+        return "NVIDIA only";
+      }
+      if (mode == "AsusEgpu") {
+        return "External";
+      }
+      return std::string(mode);
+    }
+
+    // Re-read only when the file changes; the label is polled while the panel is open.
+    std::string configuredMode() const {
+      std::error_code ec;
+      const auto mtime = std::filesystem::last_write_time(kConfigPath, ec);
+      if (ec) {
+        return {};
+      }
+      if (mtime == m_mtime) {
+        return m_mode;
+      }
+      m_mtime = mtime;
+      m_mode.clear();
+      std::ifstream in(kConfigPath);
+      std::stringstream buf;
+      buf << in.rdbuf();
+      const std::string text = buf.str();
+      const auto key = text.find("\"mode\"");
+      if (key == std::string::npos) {
+        return {};
+      }
+      const auto open = text.find('"', text.find(':', key));
+      if (open == std::string::npos) {
+        return {};
+      }
+      const auto close = text.find('"', open + 1);
+      if (close != std::string::npos) {
+        m_mode = text.substr(open + 1, close - open - 1);
+      }
+      return m_mode;
+    }
+
+    mutable std::filesystem::file_time_type m_mtime{};
+    mutable std::string m_mode;
+  };
+
   class PowerProfileShortcut final : public Shortcut {
   public:
     explicit PowerProfileShortcut(PowerProfilesService* svc) : m_svc(svc) {}
@@ -642,6 +719,14 @@ namespace {
           .type = "displays",
           .labelKey = "control-center.shortcuts.displays",
           .icon = DisplaysShortcut::kIcon,
+      }),
+      builtinShortcut<GpuModeShortcut>({
+          .type = "gpu_mode",
+          .labelKey = "control-center.shortcuts.gpu-mode",
+          .icon = GpuModeShortcut::kIcon,
+          .isAvailable = [](const Config& /*config*/) {
+            return process::commandExists("supergfxctl") && std::filesystem::exists(GpuModeShortcut::kConfigPath);
+          },
       }),
       builtinShortcut<PowerProfileShortcut, &ShortcutServices::powerProfiles>({
           .type = "power_profile",
