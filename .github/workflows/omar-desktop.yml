@@ -1,0 +1,77 @@
+name: omar-desktop
+
+# Builds and tests every push to omar-desktop on Fedora. When everything passes, the commit
+# moves to the omar-stable branch (a plain fast-forward push), which noctalia-rebuild installs
+# from. A push that doesn't build never reaches the desktop.
+
+on:
+  push:
+    branches: [omar-desktop]
+  workflow_dispatch:
+
+concurrency:
+  group: omar-desktop
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and test (Fedora)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:44
+    steps:
+      - name: Install dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            git meson gcc-c++ just ccache tar zstd \
+            wayland-devel wayland-protocols-devel \
+            libEGL-devel mesa-libGLES-devel \
+            freetype-devel fontconfig-devel \
+            cairo-devel pango-devel harfbuzz-devel \
+            libxkbcommon-devel glib2-devel \
+            libsecret-devel libsodium-devel \
+            sdbus-cpp-devel pipewire-devel wireplumber-devel \
+            pam-devel polkit-devel libcurl-devel libwebp-devel libjxl-devel libsndfile-devel librsvg2-devel \
+            libqalculate-devel libxml2-devel \
+            md4c-devel tomlplusplus-devel libical-devel \
+            json-devel stb_image_resize2-devel stb_image_write-devel \
+            jemalloc-devel
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Configure ccache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-omar-${{ github.sha }}
+          restore-keys: ccache-omar-
+
+      - name: Build (release)
+        run: just build release
+
+      - name: Test
+        run: just test release --print-errorlogs
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-omar-${{ github.sha }}
+
+      # Fast-forward only: omar-desktop only ever gains commits, so the stable branch can
+      # always move forward to a green one.
+      - name: Mark as stable
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git push origin "HEAD:refs/heads/omar-stable"
