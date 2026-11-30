@@ -1637,10 +1637,9 @@ bool WindowSwitcher::onKeyboardEvent(const KeyboardEvent& event) {
     return true;
   }
 
-  // Delete, Ctrl+W or Super+C close the picked window and keep the switcher open.
+  // Delete or Ctrl+W close the picked window and keep the switcher open.
   const bool ctrlW = (event.sym == XKB_KEY_w || event.sym == XKB_KEY_W) && (normalizedModifiers & KeyMod::Ctrl) != 0;
-  const bool superC = (event.sym == XKB_KEY_c || event.sym == XKB_KEY_C) && (event.modifiers & KeyMod::Super) != 0;
-  if ((KeySymbol::isDelete(event.sym) && normalizedModifiers == 0) || ctrlW || superC) {
+  if ((KeySymbol::isDelete(event.sym) && normalizedModifiers == 0) || ctrlW) {
     if (!m_windows.empty()) {
       closeWindowAt(m_selectedIndex);
     }
