@@ -49,6 +49,15 @@ struct AudioNode {
   bool operator==(const AudioNode&) const = default;
 };
 
+// A selectable port of a sink/source's card (e.g. "Internal Microphone" and "Headset Microphone"
+// on one analog input). PipeWire calls these routes.
+struct AudioPort {
+  std::string name;
+  std::string description;
+  bool available = true; // false only when the card reports it unplugged
+  bool active = false;
+};
+
 // User-facing label for a sink/source: PipeWire's human-readable node description, falling back to
 // the node name.
 std::string audioDeviceLabel(const AudioNode& node);
@@ -126,6 +135,10 @@ public:
   void setSourceVolume(std::uint32_t id, float volume);
   void setSourceMuted(std::uint32_t id, bool muted);
   void setDefaultSource(std::uint32_t id);
+  // Ports of the card behind a sink/source node, for its direction; empty when it has one or none.
+  std::vector<AudioPort> nodePorts(std::uint32_t nodeId) const;
+  // Switches a sink/source to one of its ports (through pipewire-pulse, saved like pavucontrol).
+  void setNodePort(std::uint32_t nodeId, const std::string& portName);
 
   // Convenience (operates on default sink/source)
   void setVolume(float volume);
@@ -209,12 +222,22 @@ public:
     struct pw_client* proxy = nullptr;
     spa_hook* listener = nullptr;
   };
+  struct DevicePortData {
+    std::int32_t index = -1;
+    std::uint32_t direction = 0;
+    std::string name;
+    std::string description;
+    std::uint32_t available = SPA_PARAM_AVAILABILITY_unknown;
+    std::vector<std::int32_t> devices;
+  };
   struct DeviceData {
     PipeWireService* service = nullptr;
     std::uint32_t id = 0;
     struct pw_device* proxy = nullptr;
     spa_hook* listener = nullptr;
     std::vector<DeviceRouteData> routes;
+    // EnumRoute: every port the card offers, active or not.
+    std::vector<DevicePortData> ports;
   };
   struct LinkData {
     std::uint32_t id = 0;
@@ -231,6 +254,7 @@ public:
   void onDeviceParam(
       std::uint32_t id, std::uint32_t paramId, std::uint32_t index, std::uint32_t next, const struct spa_pod* param
   );
+  void onDevicePort(std::uint32_t id, const struct spa_pod* param);
   void onNodeInfo(std::uint32_t id, const struct pw_node_info* info);
   void onNodeParam(
       std::uint32_t id, std::uint32_t paramId, std::uint32_t index, std::uint32_t next, const struct spa_pod* param
