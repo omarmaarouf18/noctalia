@@ -1667,6 +1667,16 @@ float LauncherPanel::preferredHeight() const {
   return scaled(usesBrowserLayout() || roomy ? kLauncherHeight : 500.0F);
 }
 
+bool LauncherPanel::overviewMode() const noexcept {
+  return m_config != nullptr && m_config->config().shell.launcher.overview && m_scopedProviderId.empty()
+      && m_config->config().shell.launcher.layout == ShellConfig::LauncherLayout::Simple;
+}
+
+std::optional<float> LauncherPanel::detachedBackgroundOpacityOverride() const noexcept {
+  // See-through, so the blurred desktop shows like GNOME's overview.
+  return overviewMode() ? std::optional<float>(0.55F) : std::nullopt;
+}
+
 PanelPlacement LauncherPanel::panelPlacement() const noexcept {
   return m_config != nullptr ? m_config->config().shell.panel.launcherPlacement : PanelPlacement::Floating;
 }
@@ -2163,7 +2173,19 @@ void LauncherPanel::create() {
     container->addChild(std::move(input));
     container->addChild(std::move(categoryFilter));
     container->addChild(std::move(body));
-    setRoot(std::move(container));
+    if (overviewMode()) {
+      auto screen = std::make_unique<Node>();
+      auto backdrop = ui::inputArea({});
+      backdrop->setParticipatesInLayout(false);
+      backdrop->setFocusable(false);
+      backdrop->setTabStop(false);
+      backdrop->setOnClick([](const InputArea::PointerData&) { PanelManager::instance().closePanel(); });
+      m_overviewBackdrop = static_cast<InputArea*>(screen->addChild(std::move(backdrop)));
+      screen->addChild(std::move(container));
+      setRoot(std::move(screen));
+    } else {
+      setRoot(std::move(container));
+    }
   }
 
   if (m_animations != nullptr) {
@@ -2455,7 +2477,20 @@ void LauncherPanel::doLayout(Renderer& renderer, float width, float height) {
   syncLauncherListStyle();
   syncLauncherViewLayout(&renderer);
 
-  m_container->setSize(width, height);
+  if (m_overviewBackdrop != nullptr) {
+    // Overview: centered column, at most as wide as a comfortable grid, below a top margin.
+    const float scale = contentScale();
+    const float margin = Style::spaceLg * 3.0F * scale;
+    const float contentWidth = std::min(width - margin * 2.0F, 1180.0F * scale);
+    const float contentHeight = std::max(1.0F, height - margin * 2.0F);
+    root()->setSize(width, height);
+    m_overviewBackdrop->setPosition(0.0F, 0.0F);
+    m_overviewBackdrop->setSize(width, height);
+    m_container->setPosition(std::round((width - contentWidth) * 0.5F), std::round(margin));
+    m_container->setSize(contentWidth, contentHeight);
+  } else {
+    m_container->setSize(width, height);
+  }
   m_container->layout(renderer);
   const float previousRowHeight = m_launcherRowHeight;
   updateLauncherGridMetrics(renderer);
@@ -2666,6 +2701,7 @@ void LauncherPanel::onClose() {
 
   // The scene tree (and all nodes) is destroyed by PanelManager after onClose().
   m_container = nullptr;
+  m_overviewBackdrop = nullptr;
   m_input = nullptr;
   m_categoryFilter = nullptr;
   m_body = nullptr;

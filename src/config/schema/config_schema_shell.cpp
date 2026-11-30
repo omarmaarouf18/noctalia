@@ -181,6 +181,7 @@ namespace noctalia::config::schema {
           field(&ShellConfig::LauncherConfig::doubleClickToOpen, "double_click_to_open"),
           field(&ShellConfig::LauncherConfig::arrangeFreely, "arrange_freely"),
           field(&ShellConfig::LauncherConfig::largeIcons, "large_icons"),
+          field(&ShellConfig::LauncherConfig::overview, "overview"),
           field(&ShellConfig::LauncherConfig::order, "order"),
           field(&ShellConfig::LauncherConfig::showAppActions, "show_app_actions"),
           field(&ShellConfig::LauncherConfig::trackUsage, "track_usage"),
