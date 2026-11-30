@@ -27,6 +27,7 @@ class GridView;
 class Image;
 class InputArea;
 class Label;
+class Node;
 class Shortcut;
 class Wallpaper;
 class ClipboardService;
@@ -165,6 +166,10 @@ private:
   Timer m_clockTimer;
 
   GridView* m_shortcutsGrid = nullptr;
+  // More than kHomeShortcutPageSize tiles: one page shows at a time, the wheel turns pages.
+  std::vector<Node*> m_shortcutSpacers;
+  std::size_t m_shortcutPage = 0;
+  void applyShortcutPage();
   std::vector<ShortcutPad> m_shortcutPads;
   // Plugin config as of the last shortcut grid build. A plugin shortcut seeds its Luau
   // runtime at construction, so a change here must block instance reuse.
