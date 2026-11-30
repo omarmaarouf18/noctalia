@@ -946,7 +946,9 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     const float innerGridW = std::max(1.0F, gridW - m_shortcutsGrid->paddingLeft() - m_shortcutsGrid->paddingRight());
     const std::size_t cols = std::max<std::size_t>(1, std::min(m_shortcutsGrid->columns(), m_shortcutPads.size()));
     // Height floor as in the pre-layout pass: one shortcut reserves the two-row stacked height.
-    const std::size_t heightRows = std::max((m_shortcutPads.size() + cols - 1) / cols, kHomeStackedShortcutMax);
+    // Only one page of tiles is on screen, so size the grid for a page.
+    const std::size_t shown = std::min(m_shortcutPads.size(), kHomeShortcutPageSize);
+    const std::size_t heightRows = std::max((shown + cols - 1) / cols, kHomeStackedShortcutMax);
     const float cellWidth = std::max(
         1.0F, (innerGridW - static_cast<float>(cols - 1) * m_shortcutsGrid->columnGap()) / static_cast<float>(cols)
     );
