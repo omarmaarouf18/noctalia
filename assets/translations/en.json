@@ -527,7 +527,9 @@
       "system": "System",
       "wallpaper": "Wallpaper",
       "weather": "Weather",
-      "wifi": "Wi-Fi"
+      "wifi": "Wi-Fi",
+      "sound-output": "Sound",
+      "displays": "Displays"
     },
     "system": {
       "labels": {

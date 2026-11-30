@@ -21,7 +21,9 @@
 #include "system/gamma_service.h"
 #include "system/weather_service.h"
 #include "theme/theme_service.h"
+#include "util/string_utils.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -315,6 +317,63 @@ namespace {
     PipeWireService* m_svc;
   };
 
+  // Sound output tile: shows the device you're hearing, opens the output / input choices (and
+  // their volume sliders) on click, and changes the volume when you scroll over it.
+  class SoundOutputShortcut final : public Shortcut {
+  public:
+    explicit SoundOutputShortcut(PipeWireService* svc) : m_svc(svc) {}
+    std::string_view id() const override { return "sound_output"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.sound-output"); }
+    std::string displayLabel() const override {
+      if (m_svc != nullptr) {
+        if (const AudioNode* sink = m_svc->defaultSink(); sink != nullptr) {
+          return std::format("{} · {}%", audioDeviceLabel(*sink), static_cast<int>(std::lround(sink->volume * 100.0F)));
+        }
+      }
+      return defaultLabel();
+    }
+    static constexpr std::string_view kIcon = "volume-high";
+    std::string_view iconOn() const override { return kIcon; }
+    std::string_view iconOff() const override { return currentHeadphones() ? "headphones" : kIcon; }
+    void onClick() override { openTab("audio"); }
+    void onRightClick() override { openTab("audio"); }
+    void onScroll(int direction) override {
+      if (m_svc == nullptr) {
+        return;
+      }
+      if (const AudioNode* sink = m_svc->defaultSink(); sink != nullptr) {
+        const float next = std::clamp(sink->volume + (direction > 0 ? 0.05F : -0.05F), 0.0F, 1.0F);
+        m_svc->setSinkVolume(sink->id, next);
+      }
+    }
+
+  private:
+    bool currentHeadphones() const {
+      if (m_svc == nullptr) {
+        return false;
+      }
+      const AudioNode* sink = m_svc->defaultSink();
+      if (sink == nullptr) {
+        return false;
+      }
+      const std::string text = StringUtils::toLower(sink->description + " " + sink->name);
+      return text.contains("headphone") || text.contains("headset") || text.contains("bluez");
+    }
+    PipeWireService* m_svc;
+  };
+
+  // Displays tile: every screen's brightness, the external ones too (DDC/CI).
+  class DisplaysShortcut final : public Shortcut {
+  public:
+    std::string_view id() const override { return "displays"; }
+    std::string defaultLabel() const override { return i18n::tr("control-center.shortcuts.displays"); }
+    static constexpr std::string_view kIcon = "device-desktop";
+    std::string_view iconOn() const override { return kIcon; }
+    std::string_view iconOff() const override { return kIcon; }
+    void onClick() override { openTab("monitor"); }
+    void onRightClick() override { openTab("monitor"); }
+  };
+
   class PowerProfileShortcut final : public Shortcut {
   public:
     explicit PowerProfileShortcut(PowerProfilesService* svc) : m_svc(svc) {}
@@ -573,6 +632,16 @@ namespace {
           .type = "mic_mute",
           .labelKey = "control-center.shortcuts.mic-mute",
           .icon = MicMuteShortcut::kIconOff,
+      }),
+      builtinShortcut<SoundOutputShortcut, &ShortcutServices::audio>({
+          .type = "sound_output",
+          .labelKey = "control-center.shortcuts.sound-output",
+          .icon = SoundOutputShortcut::kIcon,
+      }),
+      builtinShortcut<DisplaysShortcut>({
+          .type = "displays",
+          .labelKey = "control-center.shortcuts.displays",
+          .icon = DisplaysShortcut::kIcon,
       }),
       builtinShortcut<PowerProfileShortcut, &ShortcutServices::powerProfiles>({
           .type = "power_profile",
