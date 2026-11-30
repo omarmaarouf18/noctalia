@@ -1196,6 +1196,16 @@ void Dock::activateOrLaunchItem(shell::dock::DockInstance& instance, const shell
   );
 
   if (windows.empty()) {
+    if (m_config->config().dock.doubleClickToOpen) {
+      const auto now = std::chrono::steady_clock::now();
+      const bool second = m_launchClickId == action.idLower && now - m_launchClickTime <= std::chrono::milliseconds(450);
+      if (!second) {
+        m_launchClickId = action.idLower;
+        m_launchClickTime = now;
+        return;
+      }
+      m_launchClickId.clear();
+    }
     m_pendingLaunchFocus = PendingLaunchFocus{
         .idLower = action.windowLookupIdLower,
         .wmClassLower = action.windowLookupWmClassLower,

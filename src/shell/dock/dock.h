@@ -98,6 +98,9 @@ private:
   // Preserve item order across dock surface recreation.
   std::unordered_map<std::uint32_t, std::vector<shell::dock::DockItemModel>> m_previousItemsByOutput;
   std::optional<PendingLaunchFocus> m_pendingLaunchFocus;
+  // dock.double_click_to_open: the first click on a closed app, waiting for the second.
+  std::string m_launchClickId;
+  std::chrono::steady_clock::time_point m_launchClickTime;
   std::vector<std::unique_ptr<shell::dock::DockInstance>> m_instances;
   std::unordered_map<wl_surface*, shell::dock::DockInstance*> m_surfaceMap;
   shell::dock::DockInstance* m_hoveredInstance = nullptr;
