@@ -529,7 +529,8 @@
       "weather": "Weather",
       "wifi": "Wi-Fi",
       "sound-output": "Sound",
-      "displays": "Displays"
+      "displays": "Displays",
+      "gpu-mode": "GPU"
     },
     "system": {
       "labels": {
