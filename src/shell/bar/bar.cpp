@@ -2195,6 +2195,30 @@ std::vector<wl_surface*> Bar::caffeineAnchorSurfaces() const {
   return surfaces;
 }
 
+bool Bar::activateWidget(wl_output* output, std::string_view widgetName) {
+  const auto tryInstance = [&](BarInstance& instance) {
+    for (auto* list : {&instance.startWidgets, &instance.centerWidgets, &instance.endWidgets}) {
+      for (auto& widget : *list) {
+        if (widget != nullptr && widget->configName() == widgetName && widget->activatePrimary()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (auto& instance : m_instances) {
+    if (instance != nullptr && instance->output == output && tryInstance(*instance)) {
+      return true;
+    }
+  }
+  for (auto& instance : m_instances) {
+    if (instance != nullptr && instance->output != output && tryInstance(*instance)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool Bar::canAttachPanelToBar(wl_output* output, std::string_view barName) const noexcept {
   const BarInstance* instance = instanceForBar(output, barName);
   if (instance == nullptr || instance->surface == nullptr || !instance->barConfig.enabled) {

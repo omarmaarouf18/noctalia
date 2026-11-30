@@ -136,6 +136,7 @@ namespace noctalia::config::schema {
           field(&ShellConfig::PanelConfig::openNearClickClipboard, "open_near_click_clipboard"),
           field(&ShellConfig::PanelConfig::openNearClickWallpaper, "open_near_click_wallpaper"),
           field(&ShellConfig::PanelConfig::openNearClickSession, "open_near_click_session"),
+          field(&ShellConfig::PanelConfig::centerFromKeyboard, "center_from_keyboard"),
       };
       return s;
     }

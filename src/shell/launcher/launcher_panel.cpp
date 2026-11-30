@@ -3325,8 +3325,9 @@ void LauncherPanel::activateFromPointer(std::size_t index) {
     return;
   }
   const bool doubleClick = m_config != nullptr && m_config->config().shell.launcher.doubleClickToOpen;
-  // Folders open on one click: opening one can't start anything by accident.
-  if (!doubleClick || m_results[index].providerId == kFolderProviderId) {
+  // Only starting an app needs the double click. Opening a folder, switching to an open
+  // window or picking any other result can't start anything by accident.
+  if (!doubleClick || m_results[index].providerId != kApplicationsProviderId) {
     activateAt(index);
     return;
   }

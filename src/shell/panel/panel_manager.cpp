@@ -36,6 +36,7 @@
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <format>
@@ -572,6 +573,35 @@ void PanelManager::setAttachedPanelAvailabilityCallback(std::function<bool(wl_ou
   m_attachedPanelAvailabilityCallback = std::move(callback);
 }
 
+void PanelManager::setBarWidgetActivator(std::function<bool(wl_output*, std::string_view)> callback) {
+  m_barWidgetActivator = std::move(callback);
+}
+
+void PanelManager::openControlCenterSection(std::string_view tab) {
+  static constexpr std::array<std::pair<std::string_view, std::string_view>, 8> kWidgetForTab = {{
+      {"media", "media"},
+      {"calendar", "clock"},
+      {"weather", "clock"},
+      {"notifications", "notifications"},
+      {"network", "network"},
+      {"bluetooth", "bluetooth"},
+      {"audio", "volume"},
+      {"power", "battery"},
+  }};
+  const auto it = std::ranges::find(kWidgetForTab, tab, &std::pair<std::string_view, std::string_view>::first);
+  if (it == kWidgetForTab.end() || !m_barWidgetActivator) {
+    togglePanel("control-center", PanelOpenRequest{.context = tab});
+    return;
+  }
+  // Called from inside the open panel's click handler, and reopening destroys that panel:
+  // run it after the handler returns.
+  DeferredCall::callLater([this, tab = std::string(tab), widget = it->second, output = m_output] {
+    if (!m_barWidgetActivator(output, widget)) {
+      togglePanel("control-center", PanelOpenRequest{.context = tab});
+    }
+  });
+}
+
 void PanelManager::setBarConfigProvider(
     std::function<std::optional<BarConfig>(wl_output*, std::string_view)> provider
 ) {
@@ -796,7 +826,13 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const AttachedRevealDirection detachedDirection = detachedRevealDirection(panelPosition, barConfig.position);
   const bool useScreenPosition =
       activePlacement == PanelPlacement::Floating && panelPosition != "auto" && panelPosition != "center";
-  const bool useCenterScreenLayout = (activePlacement == PanelPlacement::Floating && panelPosition == "center")
+  const bool openedFromKeyboard = !pluginPanel
+      && m_config->config().shell.panel.centerFromKeyboard
+      && !request.hasAnchorPosition
+      && !request.hasExplicitAnchor
+      && m_activePanelId != "tray-drawer";
+  const bool useCenterScreenLayout = openedFromKeyboard
+      || (activePlacement == PanelPlacement::Floating && panelPosition == "center")
       || (activePlacement == PanelPlacement::Attached
           && m_attachedPanelAvailabilityCallback != nullptr
           && !m_attachedPanelAvailabilityCallback(request.output, m_sourceBarName));
@@ -1004,6 +1040,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   }
 
   const bool useAttachedPlacement = activePlacement == PanelPlacement::Attached
+      && !openedFromKeyboard
       && (m_attachedPanelAvailabilityCallback == nullptr
           || m_attachedPanelAvailabilityCallback(request.output, m_sourceBarName))
       && barConfig.thickness > 0

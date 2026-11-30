@@ -110,6 +110,8 @@ public:
   // Promotes/demotes an Auto-layer bar as an attached panel opens/closes.
   void setAttachedPanelOpen(wl_output* output, std::string_view barName, bool open);
   bool canAttachPanelToBar(wl_output* output, std::string_view barName) const noexcept;
+  // Runs the named widget's click action, anchored at the widget. Prefers `output`'s bar.
+  bool activateWidget(wl_output* output, std::string_view widgetName);
   std::optional<BarConfig> configForBar(wl_output* output, std::string_view barName) const;
   // Highest resting layer-shell layer of any enabled bar on the given output (defaults to Top when no bar is present).
   // Hot corners use this to sit on the highest bar's layer so they are always activable; an Auto bar rests on Top.

@@ -474,6 +474,28 @@ bool Widget::bindingRepeatsEveryScrollStep(noctalia::bar::Gesture gesture) const
   return noctalia::bar::scrollRepeatsEveryStep(m_scrollRepeatMode, actionCycles);
 }
 
+bool Widget::activatePrimary() {
+  const auto* action = m_gestureBindings.find(noctalia::bar::Gesture::Left);
+  if (action == nullptr || m_innerRoot == nullptr) {
+    return false;
+  }
+  if (action->kind == noctalia::bar::WidgetAction::Kind::Ipc && noctalia::bar::isAnchoredPanelVerb(action->verb)) {
+    const auto args = noctalia::bar::parsePanelVerbArgs(action->args);
+    if (args.panelId.empty()) {
+      return false;
+    }
+    float x = 0.0F;
+    float y = 0.0F;
+    Node::absolutePosition(m_innerRoot, x, y);
+    requestPanelToggle(
+        args.panelId, args.panelContext, x + m_innerRoot->width() * 0.5F, y + m_innerRoot->height() * 0.5F,
+        Widget::PanelActivation::Open
+    );
+    return true;
+  }
+  return dispatchGesture(noctalia::bar::Gesture::Left);
+}
+
 bool Widget::dispatchGesture(noctalia::bar::Gesture gesture) {
   const auto* action = m_gestureBindings.find(gesture);
   if (action == nullptr) {
