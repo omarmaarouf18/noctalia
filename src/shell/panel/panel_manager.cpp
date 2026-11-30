@@ -796,7 +796,13 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   const AttachedRevealDirection detachedDirection = detachedRevealDirection(panelPosition, barConfig.position);
   const bool useScreenPosition =
       activePlacement == PanelPlacement::Floating && panelPosition != "auto" && panelPosition != "center";
-  const bool useCenterScreenLayout = (activePlacement == PanelPlacement::Floating && panelPosition == "center")
+  const bool openedFromKeyboard = !pluginPanel
+      && m_config->config().shell.panel.centerFromKeyboard
+      && !request.hasAnchorPosition
+      && !request.hasExplicitAnchor
+      && m_activePanelId != "tray-drawer";
+  const bool useCenterScreenLayout = openedFromKeyboard
+      || (activePlacement == PanelPlacement::Floating && panelPosition == "center")
       || (activePlacement == PanelPlacement::Attached
           && m_attachedPanelAvailabilityCallback != nullptr
           && !m_attachedPanelAvailabilityCallback(request.output, m_sourceBarName));
@@ -1004,6 +1010,7 @@ void PanelManager::openPanel(const std::string& panelId, PanelOpenRequest reques
   }
 
   const bool useAttachedPlacement = activePlacement == PanelPlacement::Attached
+      && !openedFromKeyboard
       && (m_attachedPanelAvailabilityCallback == nullptr
           || m_attachedPanelAvailabilityCallback(request.output, m_sourceBarName))
       && barConfig.thickness > 0

@@ -1158,6 +1158,8 @@ struct ShellConfig {
     std::int32_t floatingOffset = 8; // logical px gap between a floating/detached panel and the bar edge
     bool openNearClickControlCenter = false;
     bool openNearClickLauncher = false;
+    // A panel opened from a shortcut (no click to sit next to) opens in the middle of the screen.
+    bool centerFromKeyboard = true;
     bool openNearClickClipboard = false;
     bool openNearClickWallpaper = false;
     bool openNearClickSession = false;
