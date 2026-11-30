@@ -17,6 +17,7 @@
 #include "shell/control_center/shortcut_registry.h"
 #include "shell/dialogs/file_dialog.h"
 #include "shell/panel/panel_button_style.h"
+#include "render/scene/node.h"
 #include "shell/panel/panel_manager.h"
 #include "shell/profile/avatar_path.h"
 #include "shell/wallpaper/wallpaper.h"
@@ -58,6 +59,8 @@ namespace {
   constexpr float kHomeMediaCardFlexGrow = 1.4F;
   constexpr float kHomeDateTimeCardFlexGrow = 1.0F;
   constexpr std::size_t kHomeShortcutGridColumns = 2;
+  // Tiles per page; with more configured, the wheel over the tiles turns pages.
+  constexpr std::size_t kHomeShortcutPageSize = 6;
   // At or below this count the shortcuts stack in a single narrow column instead of the 2-column grid.
   constexpr std::size_t kHomeStackedShortcutMax = 2;
   // Square tiles are trimmed slightly (height = width * trim) so the grid stays compact.
@@ -555,7 +558,8 @@ std::unique_ptr<Flex> HomeTab::create() {
   // --- Shortcuts (right of media + clock) ---
   const auto& shortcuts =
       m_config != nullptr ? m_config->config().controlCenter.shortcuts : std::vector<ShortcutConfig>{};
-  const std::size_t count = std::min(shortcuts.size(), std::size_t{6});
+  const std::size_t count = shortcuts.size();
+  m_shortcutSpacers.clear();
 
   auto grid = std::make_unique<GridView>();
   grid->setColumns(kHomeShortcutGridColumns);
@@ -674,6 +678,13 @@ std::unique_ptr<Flex> HomeTab::create() {
         if (steps == 0.0F) {
           return false;
         }
+        if (m_shortcutPads.size() > kHomeShortcutPageSize) {
+          const std::size_t pages = (m_shortcutPads.size() + kHomeShortcutPageSize - 1) / kHomeShortcutPageSize;
+          // Wheel down shows the next page; it wraps around at either end.
+          m_shortcutPage = steps > 0.0F ? (m_shortcutPage + 1) % pages : (m_shortcutPage + pages - 1) % pages;
+          applyShortcutPage();
+          return true;
+        }
         // Scroll up moves forward (toward performance); Wayland reports up as a negative delta.
         m_shortcutPads[padIdx].shortcut->onScroll(steps > 0.0F ? -1 : 1);
         return true;
@@ -693,6 +704,21 @@ std::unique_ptr<Flex> HomeTab::create() {
     grid->setFlexGrow(0.0F);
   }
 
+  if (m_shortcutPads.size() > kHomeShortcutPageSize) {
+    // Every page keeps the full 2x3 shape: the last one is filled out with empty cells.
+    grid->setSpanLastItem(false);
+    const std::size_t rest = m_shortcutPads.size() % kHomeShortcutPageSize;
+    const std::size_t fill = rest == 0 ? 0 : kHomeShortcutPageSize - rest;
+    for (std::size_t i = 0; i < fill; ++i) {
+      auto spacer = std::make_unique<Node>();
+      m_shortcutSpacers.push_back(spacer.get());
+      grid->addChild(std::move(spacer));
+    }
+  } else {
+    m_shortcutPage = 0;
+  }
+  applyShortcutPage();
+
   if (!m_shortcutPads.empty()) {
     bottomRow->addChild(std::move(grid));
   } else {
@@ -701,6 +727,27 @@ std::unique_ptr<Flex> HomeTab::create() {
   tab->addChild(std::move(bottomRow));
 
   return tab;
+}
+
+void HomeTab::applyShortcutPage() {
+  const std::size_t pages = std::max<std::size_t>(
+      1, (m_shortcutPads.size() + kHomeShortcutPageSize - 1) / kHomeShortcutPageSize
+  );
+  if (m_shortcutPage >= pages) {
+    m_shortcutPage = 0;
+  }
+  for (std::size_t i = 0; i < m_shortcutPads.size(); ++i) {
+    if (m_shortcutPads[i].button != nullptr) {
+      m_shortcutPads[i].button->setVisible(i / kHomeShortcutPageSize == m_shortcutPage);
+    }
+  }
+  for (Node* spacer : m_shortcutSpacers) {
+    spacer->setVisible(m_shortcutPage + 1 == pages);
+  }
+  if (m_shortcutsGrid != nullptr) {
+    m_shortcutsGrid->markLayoutDirty();
+    PanelManager::instance().requestLayout();
+  }
 }
 
 std::unique_ptr<Flex> HomeTab::createHeaderActions() {
@@ -749,7 +796,8 @@ void HomeTab::doLayout(Renderer& renderer, float contentWidth, float bodyHeight)
     const std::size_t cols = stacked ? 1U : kHomeShortcutGridColumns;
     // Rows of height the bottom row reserves: a lone shortcut is one row, which would collapse the
     // row (and the media/clock cards sized from it) to a single tile.
-    const std::size_t heightRows = std::max((m_shortcutPads.size() + cols - 1) / cols, kHomeStackedShortcutMax);
+    const std::size_t shown = std::min(m_shortcutPads.size(), kHomeShortcutPageSize);
+    const std::size_t heightRows = std::max((shown + cols - 1) / cols, kHomeStackedShortcutMax);
     const float padH = m_shortcutsGrid->paddingLeft() + m_shortcutsGrid->paddingRight();
     const float padV = m_shortcutsGrid->paddingTop() + m_shortcutsGrid->paddingBottom();
     const float colGap = m_shortcutsGrid->columnGap();
@@ -1406,6 +1454,7 @@ void HomeTab::onClose() {
   m_nextRealtimeUpdateAt = {};
   m_lastRealtimeMprisPollAt = {};
   m_shortcutsGrid = nullptr;
+  m_shortcutSpacers.clear();
   // Keep Shortcut instances alive; drop only the UI pointers destroyed with the scene.
   for (auto& pad : m_shortcutPads) {
     if (pad.shortcut != nullptr) {
