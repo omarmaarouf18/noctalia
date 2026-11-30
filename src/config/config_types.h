@@ -791,6 +791,9 @@ struct DockConfig {
   float iconSaturation = 1.0F;      // app icon saturation (0 = grayscale)
   bool colorizeIcons = false;
   bool showDots = false;         // show optional running window dots below app icons
+  // Starting an app that isn't open takes a double click (a stray click launches nothing).
+  // Switching to an app that's already open stays a single click.
+  bool doubleClickToOpen = false;
   bool showInstanceCount = true; // show a badge with count when app has >1 window
   DockLauncherPosition launcherPosition = DockLauncherPosition::None;
   std::string launcherIcon = "grid-dots";   // Tabler glyph name
